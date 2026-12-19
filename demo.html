@@ -1,107 +1,330 @@
-<!doctype html><html lang="uk"><meta charset="utf-8">
+<!doctype html>
+<html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>CodeLM</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#172d29;font:17px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:4vw 5vw}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #bbc9c3;padding-bottom:14px}b{letter-spacing:-1px;font-size:23px}small,summary{font:14px monospace;overflow-wrap:anywhere}h1{font-size:clamp(30px,4vw,48px);line-height:1.1;letter-spacing:-.04em;margin-bottom:0}button,select{font:inherit;padding:9px 15px;background:white;color:inherit;border:1px solid #cad5cf;border-radius:10px;cursor:pointer;max-width:100%}button:hover{border-color:#167665}button:disabled{opacity:.4}#risk{background:#ffebc9;border:none;text-align:left;margin-bottom:20px}#play,[aria-current=true]{background:#145949;color:white}article{background:white;border:1px solid #d7ded9;padding:clamp(14px,3vw,32px);border-radius:20px;margin:16px 0}h2{margin:14px 0 0;font-size:24px}svg{display:block;width:100%;background:#edf6f3;border-radius:12px;cursor:pointer}summary{cursor:pointer;color:#146854;padding:16px 0}pre{background:#102823;color:#edf9ef;overflow:auto;padding:16px 0;border-radius:10px;font:15px/1.8 monospace}pre span{display:block;padding:0 16px;min-width:max-content} .lit{background:#28594c;color:#bcffd1;box-shadow:inset 4px 0 #87ebac}footer{font-size:15px;color:#49645a}progress{width:100%;accent-color:#167665}#tabs button{font-size:14px}#voice{font-size:14px;max-width:100%}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--lilac:#b8abff;--sub:#a3a3af;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+body{margin:0;color:#faf9f8;background:#111115;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+main{width:100%;height:100vh;height:100dvh;min-height:480px;display:flex;flex-direction:column;align-items:center;padding:0 5vw;background:radial-gradient(ellipse at 50% 47%,#232132 0%,#15151c 48%,#111115 78%)}
+header,nav{width:100%;display:flex;align-items:center;flex:none;height:clamp(60px,11vh,96px)}
+header{justify-content:space-between;color:#95959f;font:13px var(--mono)}
+.brand{color:#e9e8ed;display:flex;align-items:center;font:600 17px Arial,sans-serif;letter-spacing:-.6px;margin-right:16px}
+.brand svg{margin-right:8px;color:var(--lilac)}
+#revision{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:68%}
+#stage{display:flex;flex-direction:column;flex:1;width:100%;align-items:center;justify-content:center;position:relative;cursor:pointer;min-height:0}
+h1{font-size:clamp(28px,min(5.1vw,7.2vh),74px);line-height:1.09;letter-spacing:-.043em;text-align:center;max-width:19em;margin:0;font-weight:600;text-wrap:balance}
+em{display:inline-block;color:var(--lilac);font-style:normal}
+#visual{position:relative;width:100%;height:43vh;max-height:610px;min-height:0;display:flex;align-items:center;justify-content:center}
+#pair{position:relative;width:min(80vw,76vh,960px);height:min(42vw,40vh,510px)}
+.ticket{position:absolute;left:3%;top:17%;width:51%;transform:rotate(-10deg);filter:drop-shadow(0 16px 18px #06051062);transform-origin:55% 50%}
+.ticket+ .ticket{left:46%;top:26%;transform:rotate(9deg)}
+.ticket svg{width:100%;display:block;overflow:visible}
+.ticket text{font-family:Arial,sans-serif;fill:#201f29}
+.ticket .serial{font:600 18px var(--mono);letter-spacing:1px}
+.ticket .amt{font-size:85px;letter-spacing:-6px;font-weight:700}
+.ticket .unit{font-size:23px;letter-spacing:-.6px;font-weight:500}
+.ticket .slash{opacity:0}
+#pair.done .ticket+ .ticket{opacity:.35;transition:opacity .5s}
+#pair.done .slash{opacity:1}
+main.paused pre:hover .row{opacity:1}main.paused pre{cursor:text}#codebox{position:relative;max-width:98%;padding:0 3vw}
+#source{font:14px var(--mono);color:var(--sub);margin-bottom:.95em}
+pre{font:500 clamp(16px,2.45vw,42px)/1.62 var(--mono);margin:0;color:#f0f1f6;letter-spacing:-.025em;white-space:pre}
+.row{transition:opacity .32s;opacity:.62;min-height:1em}
+.row.focus{opacity:1}
+.kw{color:#b7abff}.fn{color:#8dd9d1}.num{color:#ffbc95}
+mark{color:inherit;background:transparent;border-radius:4px;transition:background .2s,box-shadow .2s}
+.focus mark{background:#a994ff38;box-shadow:0 0 0 4px #a994ff38}
+#pointer{position:fixed;top:0;left:0;z-index:3;pointer-events:none;width:clamp(23px,2.3vw,42px);filter:drop-shadow(0 3px 4px #09091e6b)}
+#pointer svg{width:100%;display:block;transform-origin:0 0}
+#ripple{position:absolute;left:-20px;top:-20px;width:40px;height:40px;border-radius:100%;border:2px solid #fff;opacity:0}
+#speech{font-size:clamp(18px,min(2.1vw,3.2vh),32px);line-height:1.42;letter-spacing:-.015em;color:#d6d5dd;max-width:37em;margin:0;text-align:center;text-wrap:balance;min-height:4.3em;display:flex;align-items:center;justify-content:center}
+nav{max-width:1280px}
+button{display:grid;place-items:center;cursor:pointer;border:0;background:none;color:inherit;padding:0;flex:none;position:relative}
+button:hover{color:var(--lilac)}
+#play{background:#f4f3fa;color:#18181e;width:48px;height:48px;border-radius:50%;margin-right:22px;transition:transform .2s}
+#play:hover{transform:scale(1.06)}
+button svg{width:22px;height:22px}
+#sound{margin-left:20px;width:34px;height:44px}
+#time{font:13px var(--mono);color:#bbbcc8;margin-left:20px}
+#track{position:relative;height:36px;flex:1;display:flex;align-items:center}
+#segments{display:flex;width:100%;height:4px}
+.segment{background:#41414e;overflow:hidden;border-radius:4px;margin-right:4px}
+.segment i{display:block;height:100%;background:var(--lilac);transform-origin:left}
+input{position:absolute;width:100%;height:36px;opacity:0;cursor:pointer;margin:0}
+#track:focus-within{outline:1px dotted #aaa}
+#status{position:absolute;bottom:90%;right:0;font-size:14px;white-space:nowrap;background:#353541;color:white;padding:10px 14px;border-radius:8px}
+@media(max-width:660px){
+ main{padding:0 5vw;min-height:540px}header{font-size:10px}.brand{font-size:14px}.brand svg{width:17px}
+ h1{font-size:clamp(29px,8.4vw,44px);max-width:14em}
+ #visual{height:32vh}#pair{width:96vw;height:52vw}#codebox{padding:0}#source{font-size:12px}#speech{font-size:18px;min-height:7em}
+ #play{width:42px;height:42px;margin-right:14px}#sound,#time{margin-left:10px}#time{font-size:11px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ main{min-height:340px}header,nav{height:48px}#visual{height:40vh}#speech{font-size:16px;min-height:3em}#source{margin-bottom:5px;font-size:11px}#play{height:36px;width:36px}h1{font-size:26px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<main><header><b>◈ CodeLM</b><small id="rev"></small></header>
-<h1 id="title"></h1><p id="intro"></p><button id="risk"></button>
-<nav id="tabs"></nav><article><svg id="map" aria-label="Відкрити код" role="button" tabindex="0"></svg>
-<h2 id="heading"></h2><p id="story"></p><details open id="panel"><summary id="ref"></summary><pre id="snippet"></pre></details><footer id="test"></footer></article>
-<progress id="bar" max="1" value="0"></progress>
-<nav><button id="back" aria-label="Назад">←</button><button id="play">▶ Поясни</button><button id="next" aria-label="Далі">→</button><select id="voice" aria-label="Озвучення"><option>Без звуку</option></select></nav></main>
+<main>
+<header><span class="brand"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M3 10v4m6-9v14m6-17v20m6-14v8"/></svg>CodeLM</span><span id="revision"></span></header>
+<section id="stage">
+<h1></h1>
+<div id="visual"></div>
+<p id="speech" aria-live="polite"></p>
+<div id="pointer"><div id="ripple"></div><svg viewBox="0 0 32 38"><path d="M2 3Q2 1 4 2L29 21Q31 23 28 23L17 23L11 34Q10 36 9 33Z" fill="#fff" stroke="#181822" stroke-width="2.1" stroke-linejoin="round"/></svg></div>
+</section>
+<nav>
+<button id="play" aria-label="Відтворити"></button>
+<div id="track"><div id="segments"></div><input type="range" id="seek" aria-label="Позиція" min="0" max="10000" value="0"></div>
+<span id="time"></span>
+<button id="sound" aria-label="Озвучення"></button>
+</nav>
+</main>
 <script>
-const data={"title": "\u0411\u043e\u043d\u0443\u0441 \u0437\u0430 \u0431\u0440\u043e\u043d\u044e\u0432\u0430\u043d\u043d\u044f \u043d\u0430\u0440\u0430\u0445\u043e\u0432\u0443\u0454\u0442\u044c\u0441\u044f \u043e\u0434\u0438\u043d \u0440\u0430\u0437?", "revision": "\u041d\u0430\u0432\u0447\u0430\u043b\u044c\u043d\u0438\u0439 \u043f\u0440\u0438\u043a\u043b\u0430\u0434 \u00b7 \u0443\u043c\u043e\u0432\u043d\u0438\u0439 diff", "summary": "\u0420\u0430\u043d\u0456\u0448\u0435 \u0434\u0432\u0456 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438 \u043e\u0434\u043d\u0456\u0454\u0457 \u043f\u043e\u0434\u0456\u0457 \u0434\u0430\u0432\u0430\u043b\u0438 \u0434\u0432\u0430 \u0431\u043e\u043d\u0443\u0441\u0438. \u0422\u0435\u043f\u0435\u0440 \u043e\u0431\u0440\u043e\u0431\u043d\u0438\u043a \u0437\u0430\u043f\u0430\u043c\u2019\u044f\u0442\u043e\u0432\u0443\u0454 ID \u043f\u043e\u0434\u0456\u0457 \u0439 \u043f\u0440\u043e\u043f\u0443\u0441\u043a\u0430\u0454 \u043f\u043e\u0432\u0442\u043e\u0440.", "question": "\u0429\u043e \u0431\u0443\u0434\u0435, \u044f\u043a\u0449\u043e \u043f\u0440\u043e\u0446\u0435\u0441 \u0437\u0443\u043f\u0438\u043d\u0438\u0442\u044c\u0441\u044f \u0434\u043e \u043d\u0430\u0440\u0430\u0445\u0443\u0432\u0430\u043d\u043d\u044f?", "focus": 3, "scenes": [{"title": "\u0414\u043e \u0437\u043c\u0456\u043d\u0438", "text": "\u0414\u0432\u0456 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438 \u043f\u043e\u0434\u0456\u0457 B42 \u0432\u0438\u043a\u043b\u0438\u043a\u0430\u044e\u0442\u044c add \u0434\u0432\u0456\u0447\u0456. \u0417\u0430 \u043a\u043e\u0436\u0435\u043d \u0432\u0438\u043a\u043b\u0438\u043a \u043a\u043b\u0456\u0454\u043d\u0442 \u043e\u0442\u0440\u0438\u043c\u0443\u0454 10 \u0431\u0430\u043b\u0456\u0432.", "flow": ["B42 \u00d7 2", "\u0414\u0432\u0430 \u0432\u0438\u043a\u043b\u0438\u043a\u0438", "+20 \u0431\u0430\u043b\u0456\u0432"], "source": "\u0414\u043e \u00b7 bonus.py \u00b7 \u0440\u044f\u0434\u043a\u0438 1\u20132", "code": "def award(event):\n    points.add(event.user, 10)", "highlight": [2], "test": "\u0420\u043e\u0437\u0440\u0430\u0445\u0443\u043d\u043e\u043a \u0437\u0430 \u0443\u043c\u043e\u0432\u043e\u044e \u043f\u0440\u0438\u043a\u043b\u0430\u0434\u0443. \u0422\u0435\u0441\u0442\u0438 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u043b\u0438\u0441\u044f."}, {"title": "\u041f\u043e\u0432\u0442\u043e\u0440\u043d\u0430 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0430", "text": "\u041f\u0435\u0440\u0448\u0438\u0439 \u0432\u0438\u043a\u043b\u0438\u043a \u0437\u0430\u043f\u0438\u0441\u0443\u0454 B42 \u0442\u0430 \u0434\u043e\u0434\u0430\u0454 10 \u0431\u0430\u043b\u0456\u0432. \u0417\u0430 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e\u0457 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438 claim \u043f\u043e\u0432\u0435\u0440\u0442\u0430\u0454 False, \u0456 \u0444\u0443\u043d\u043a\u0446\u0456\u044f \u0437\u0430\u0432\u0435\u0440\u0448\u0443\u0454\u0442\u044c\u0441\u044f \u0440\u0430\u043d\u0456\u0448\u0435.", "flow": ["\u041f\u043e\u0432\u0442\u043e\u0440 B42", "ID \u0432\u0436\u0435 \u0454", "\u0412\u0438\u0445\u0456\u0434"], "source": "\u041f\u0456\u0441\u043b\u044f \u00b7 bonus.py \u00b7 \u0440\u044f\u0434\u043a\u0438 1\u20134", "code": "def award(event):\n    if not events.claim(event.id):\n        return\n    points.add(event.user, 10)", "highlight": [2, 3], "test": "\u0417\u0430\u043f\u0440\u043e\u043f\u043e\u043d\u043e\u0432\u0430\u043d\u0438\u0439 \u0442\u0435\u0441\u0442 \u2014 \u0434\u0432\u0456\u0447\u0456 \u043f\u0435\u0440\u0435\u0434\u0430\u0442\u0438 B42 \u0456 \u043f\u0435\u0440\u0435\u0432\u0456\u0440\u0438\u0442\u0438 \u043f\u0440\u0438\u0440\u0456\u0441\u0442 \u043d\u0430 10 \u0431\u0430\u043b\u0456\u0432."}, {"title": "\u0417\u0431\u0456\u0439 \u043c\u0456\u0436 \u0437\u0430\u043f\u0438\u0441\u0430\u043c\u0438", "text": "\u042f\u043a\u0449\u043e claim \u0443\u0436\u0435 \u0437\u0431\u0435\u0440\u0456\u0433 ID, \u0430 add \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0432\u0441\u044f \u043f\u043e\u043c\u0438\u043b\u043a\u043e\u044e, \u043f\u043e\u0432\u0442\u043e\u0440 \u043c\u043e\u0436\u0435 \u0437\u0430\u043b\u0438\u0448\u0438\u0442\u0438 \u043a\u043b\u0456\u0454\u043d\u0442\u0430 \u0431\u0435\u0437 \u0431\u043e\u043d\u0443\u0441\u0443. \u0417 \u0444\u0440\u0430\u0433\u043c\u0435\u043d\u0442\u0430 \u043d\u0435\u0432\u0456\u0434\u043e\u043c\u043e, \u0447\u0438 \u043e\u0431\u0438\u0434\u0432\u0430 \u0437\u0430\u043f\u0438\u0441\u0438 \u0432\u0456\u0434\u043a\u043e\u0447\u0443\u044e\u0442\u044c\u0441\u044f \u0440\u0430\u0437\u043e\u043c.", "flow": ["\u0417\u0430\u043f\u0438\u0441 B42", "\u0417\u0431\u0456\u0439 add", "\u041f\u043e\u0432\u0442\u043e\u0440 B42", "0 \u0431\u0430\u043b\u0456\u0432?"], "source": "\u041f\u0456\u0441\u043b\u044f \u00b7 bonus.py \u00b7 \u0440\u044f\u0434\u043a\u0438 1\u20134", "code": "def award(event):\n    if not events.claim(event.id):\n        return\n    points.add(event.user, 10)", "highlight": [2, 4], "test": "\u041f\u0435\u0440\u0435\u0432\u0456\u0440\u0438\u0442\u0438 \u043c\u0435\u0436\u0456 \u0442\u0440\u0430\u043d\u0437\u0430\u043a\u0446\u0456\u0457. \u0417\u0456\u043c\u0456\u0442\u0443\u0432\u0430\u0442\u0438 \u043f\u043e\u043c\u0438\u043b\u043a\u0443 add \u0456 \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0438 B42. \u041e\u0447\u0456\u043a\u0443\u0432\u0430\u043d\u0438\u0439 \u043f\u0440\u0438\u0440\u0456\u0441\u0442 \u043f\u0456\u0441\u043b\u044f \u0432\u0456\u0434\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f \u2014 10 \u0431\u0430\u043b\u0456\u0432. \u0422\u0435\u0441\u0442 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0432\u0441\u044f."}]}, $=id=>document.getElementById(id), scenes=data.scenes
-let i=0,elapsed=0,start,frame,active=false,token=0,voices=[],duration,spoken=false
-const synth=window.speechSynthesis
-$('rev').textContent=data.revision
-document.title=$('title').textContent=data.title
-$('intro').textContent=data.summary
-$('risk').textContent='↘ '+data.question
-$('risk').onclick=()=>{show(data.focus-1);openCode()}
-function openCode(){$('panel').open=true;$('ref').scrollIntoView({block:'center'})}
-$('map').onclick=openCode
-$('map').onkeydown=e=>{if(e.key==='Enter')openCode()}
-scenes.forEach((s,n)=>{
- const b=document.createElement('button')
- b.textContent=(n+1)+' · '+s.title
- b.onclick=()=>show(n)
- $('tabs').append(b)
+'use strict'
+const data={"title": "\u0411\u043e\u043d\u0443\u0441 \u0437\u0430 \u0431\u0440\u043e\u043d\u044e\u0432\u0430\u043d\u043d\u044f", "lang": "uk-UA", "revision": "\u0414\u0435\u043c\u043e  /  bonus.py  \u00b7  68e142d9", "evidence": "python3 examples/test_bonus.py -v \u00b7 4/4 \u00b7 SQLite", "scenes": [{"title": "\u041e\u0434\u043d\u0430 \u043e\u043f\u043b\u0430\u0442\u0430. \u0414\u0432\u0430 \u0431\u043e\u043d\u0443\u0441\u0438.", "tickets": ["B42", "+10", "\u0431\u0430\u043b\u0456\u0432"], "resolved": false, "beats": [{"target": "1", "say": "\u0414\u0438\u0432\u0438\u0441\u044c, \u044f \u043e\u043f\u043b\u0430\u0442\u0438\u0432 \u043e\u0434\u043d\u0435 \u0431\u0440\u043e\u043d\u044e\u0432\u0430\u043d\u043d\u044f \u0439 \u043e\u0442\u0440\u0438\u043c\u0430\u0432 \u0434\u0435\u0441\u044f\u0442\u044c \u0431\u0430\u043b\u0456\u0432."}, {"target": "2", "say": "\u0410 \u043e\u0441\u044c \u0449\u0435 \u0434\u0435\u0441\u044f\u0442\u044c. \u0411\u0430\u0447\u0438\u0448? \u041d\u043e\u043c\u0435\u0440 \u043f\u043e\u0434\u0456\u0457 \u0442\u043e\u0439 \u0441\u0430\u043c\u0438\u0439."}]}, {"title": "\u0417\u0432\u0456\u0434\u043a\u0438 \u0432\u0437\u044f\u043b\u0438\u0441\u044f \u0437\u0430\u0439\u0432\u0456 \u0431\u0430\u043b\u0438?", "source": "bonus.py  \u00b7  31\u201332", "code": "def before(db, event):\n    db.add(event.user, 10)", "beats": [{"target": "db.add", "say": "\u041f\u043b\u0430\u0442\u0456\u0436\u043d\u0438\u0439 \u0441\u0435\u0440\u0432\u0456\u0441 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e \u043d\u0430\u0434\u0456\u0441\u043b\u0430\u0432 \u043f\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043d\u043d\u044f. \u0410 \u043c\u0438 \u0449\u043e\u0440\u0430\u0437\u0443 \u0434\u043e\u0434\u0430\u0432\u0430\u043b\u0438 \u0431\u0430\u043b\u0438."}]}, {"title": "\u0427\u043e\u043c\u0443 \u0441\u0430\u043c\u0435 ID \u043f\u043e\u0434\u0456\u0457?", "source": "bonus.py  \u00b7  35\u201339", "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)", "beats": [{"target": "event.id", "say": "\u042f \u0434\u043e\u0434\u0430\u0432 \u043f\u0435\u0440\u0435\u0432\u0456\u0440\u043a\u0443 \u0437\u0430 \u043d\u043e\u043c\u0435\u0440\u043e\u043c \u043f\u043e\u0434\u0456\u0457. \u041e\u0441\u044c \u0442\u0443\u0442 \u043c\u0438 \u0437\u0430\u043f\u0438\u0441\u0443\u0454\u043c\u043e \u0439\u043e\u0433\u043e \u0432\u043f\u0435\u0440\u0448\u0435."}, {"target": "return", "say": "\u041f\u0440\u0438\u0439\u0448\u043b\u0430 \u0442\u0430 \u0441\u0430\u043c\u0430 \u043f\u043e\u0434\u0456\u044f? \u0412\u0438\u0445\u043e\u0434\u0438\u043c\u043e \u0442\u0443\u0442."}, {"target": "event.user", "say": "\u0423 \u0434\u0440\u0443\u0433\u043e\u0457 \u043e\u043f\u043b\u0430\u0442\u0438 \u0431\u0443\u0434\u0435 \u0456\u043d\u0448\u0438\u0439 \u043d\u043e\u043c\u0435\u0440. \u041e\u0442\u0436\u0435, \u0442\u043e\u0439 \u0441\u0430\u043c\u0438\u0439 \u043a\u043b\u0456\u0454\u043d\u0442 \u0437\u043c\u043e\u0436\u0435 \u043e\u0442\u0440\u0438\u043c\u0430\u0442\u0438 \u0449\u0435 \u043e\u0434\u0438\u043d \u0431\u043e\u043d\u0443\u0441."}]}, {"title": "\u0410 \u044f\u043a\u0449\u043e \u043e\u0431\u0438\u0434\u0432\u0456 \u043a\u043e\u043f\u0456\u0457 \u043f\u0440\u0438\u0439\u0434\u0443\u0442\u044c \u0440\u0430\u0437\u043e\u043c?", "source": "bonus.py  \u00b7  22\u201323", "code": "            INSERT INTO seen VALUES (?)\n            ON CONFLICT(id) DO NOTHING", "beats": [{"target": "INSERT", "say": "\u042f \u043e\u0434\u0440\u0430\u0437\u0443 \u043f\u0440\u043e\u0431\u0443\u044e \u0437\u0430\u043f\u0438\u0441\u0430\u0442\u0438 \u043d\u043e\u043c\u0435\u0440 \u0443 \u0431\u0430\u0437\u0443. \u0423 \u0446\u0456\u0439 \u0442\u0430\u0431\u043b\u0438\u0446\u0456 \u0432\u0456\u043d \u0443\u043d\u0456\u043a\u0430\u043b\u044c\u043d\u0438\u0439."}, {"target": "ON CONFLICT(id) DO NOTHING", "say": "\u0411\u0430\u0437\u0430 \u0432\u0456\u0434\u0445\u0438\u043b\u0438\u0442\u044c \u0434\u0443\u0431\u043b\u044c. \u042f \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0432 \u0434\u0432\u0430 \u043e\u0431\u0440\u043e\u0431\u043d\u0438\u043a\u0438 \u043e\u0434\u043d\u043e\u0447\u0430\u0441\u043d\u043e \u0439 \u043e\u0442\u0440\u0438\u043c\u0430\u0432 \u0440\u0456\u0432\u043d\u043e \u0434\u0435\u0441\u044f\u0442\u044c \u0431\u0430\u043b\u0456\u0432."}]}, {"title": "\u0410 \u044f\u043a\u0449\u043e \u043f\u0456\u0441\u043b\u044f \u0437\u0430\u043f\u0438\u0441\u0443 \u0441\u0442\u0430\u0432\u0441\u044f \u0437\u0431\u0456\u0439?", "source": "bonus.py  \u00b7  35\u201339", "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)", "beats": [{"target": "db.add", "say": "\u042f\u043a\u0431\u0438 \u043c\u0438 \u0437\u0431\u0435\u0440\u0435\u0433\u043b\u0438 \u043d\u043e\u043c\u0435\u0440 \u043e\u043a\u0440\u0435\u043c\u043e, \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u0443 \u0441\u043f\u0440\u043e\u0431\u0443 \u0431\u0443\u043b\u043e \u0431 \u0437\u0430\u0431\u043b\u043e\u043a\u043e\u0432\u0430\u043d\u043e. \u041a\u043b\u0456\u0454\u043d\u0442 \u0437\u0430\u043b\u0438\u0448\u0438\u0432\u0441\u044f \u0431 \u0431\u0435\u0437 \u0431\u0430\u043b\u0456\u0432."}, {"target": "db.transaction()", "say": "\u0422\u043e\u043c\u0443 \u044f \u043e\u0431\u2019\u0454\u0434\u043d\u0430\u0432 \u043e\u0431\u0438\u0434\u0432\u0430 \u0437\u0430\u043f\u0438\u0441\u0438 \u0432 \u043e\u0434\u043d\u0443 \u0442\u0440\u0430\u043d\u0437\u0430\u043a\u0446\u0456\u044e. \u042f\u043a\u0449\u043e \u0434\u0440\u0443\u0433\u0438\u0439 \u043d\u0435 \u0432\u0434\u0430\u0441\u0442\u044c\u0441\u044f, \u0441\u043a\u0430\u0441\u0443\u0454\u0442\u044c\u0441\u044f \u0439 \u043f\u0435\u0440\u0448\u0438\u0439."}]}, {"title": "\u041e\u0434\u043d\u0430 \u043e\u043f\u043b\u0430\u0442\u0430. \u041e\u0434\u0438\u043d \u0431\u043e\u043d\u0443\u0441.", "tickets": ["B42", "+10", "\u0431\u0430\u043b\u0456\u0432"], "resolved": true, "beats": [{"target": "2", "say": "\u041f\u0435\u0440\u0435\u0432\u0456\u0440\u0438\u0432 \u0446\u0435 \u0432 \u0442\u0435\u0441\u0442\u0456. \u041f\u0456\u0434 \u0447\u0430\u0441 \u043d\u0430\u0440\u0430\u0445\u0443\u0432\u0430\u043d\u043d\u044f \u0432\u0438\u043a\u043b\u0438\u043a\u0430\u0432 \u043f\u043e\u043c\u0438\u043b\u043a\u0443, \u0430 \u043f\u043e\u0442\u0456\u043c \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0432 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0443."}, {"target": "1", "say": "\u0406 \u043e\u0441\u044c \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442. \u041d\u0430 \u0431\u0430\u043b\u0430\u043d\u0441\u0456 \u0440\u0456\u0432\u043d\u043e \u0434\u0435\u0441\u044f\u0442\u044c \u0431\u0430\u043b\u0456\u0432."}]}]}
+const $=id=>document.getElementById(id)
+const heading=document.querySelector('h1'), visual=$('visual'), cursor=$('pointer')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+document.title=data.title
+document.documentElement.lang=data.lang
+$('revision').textContent=data.revision
+$('revision').title=data.revision+' · '+data.evidence
+function element(tag,cls,text){
+ const node=document.createElement(tag)
+ node.className=cls
+ if(text!==undefined)node.textContent=text
+ return node
+}
+function ticket(labels,n){
+ const t=element('div','ticket')
+ t.innerHTML='<svg viewBox="0 0 352 190"><path fill="'+(n?'#bcb0ff':'#f3efe4')+'" d="M16 1H336Q351 1 351 16V81a14 14 0 0 0 0 28v65Q351 189 336 189H16Q1 189 1 174V109a14 14 0 0 0 0-28V16Q1 1 16 1Z"/><path stroke="#252332" stroke-opacity=".45" stroke-dasharray="5 5" stroke-width="1.5" d="M269 1V189"/><g fill="#222030"><path d="M32 39l6-2 3-9 3 9 9 3-9 3-3 9-3-9-9-3Z"/><path d="M26 64H242" stroke="#222030" opacity=".2"/></g><text class="serial" x="63" y="46"/><text class="amt" x="25" y="150"/><text class="unit" x="178" y="148"/><path stroke="#222030" stroke-width="38" stroke-dasharray="2 3 5 2 1 3 2 1 3 4 1 2 1 2 4 3 2 2 3 1 1 2" d="M308 26V164"/><path class="slash" stroke="#191820" stroke-width="6" stroke-linecap="round" d="M24 166L245 81"/></svg>'
+ t.querySelectorAll('text').forEach((x,j)=>x.textContent=labels[j])
+ return t
+}
+function syntax(node,str){
+ const re=/(\b(?:def|return|if|not|with|let|const|function|class|else|await|async|public|private|new|INSERT|INTO|VALUES|ON|CONFLICT|DO|NOTHING)\b|\b\d+\b|\b\w+(?=\())/g
+ str.split(re).forEach((part,j)=>node.append(j%2?element('span',/^\d/.test(part)?'num':str.includes(part+'(')&&part!=='CONFLICT'?'fn':'kw',part):part))
+}
+function paintCode(scene,beat){
+ const box=element('div','')
+ box.id='codebox'
+ const src=element('div','',scene.source)
+ src.id='source'
+ const pre=element('pre','')
+ const lines=scene.code.split('\n')
+ const indent=Math.min(...lines.filter(x=>x.trim()).map(x=>x.match(/^\s*/)[0].length))
+ for(let line of lines){
+  const row=element('div','row')
+  const parts=line.slice(indent).split(beat.target)
+  syntax(row,parts[0])
+  if(parts.length>1){
+   const mark=element('mark','',beat.target)
+   row.append(mark)
+   syntax(row,parts[1])
+  }
+  pre.append(row)
+ }
+ box.append(src,pre)
+ visual.append(box)
+ return pre.querySelector('mark')
+}
+function fit(){
+ const pre=visual.querySelector('pre')
+ if(!pre)return
+ pre.style.fontSize=''
+ const ratio=Math.min(1,(visual.clientWidth*.92)/pre.scrollWidth,(visual.clientHeight-68)/pre.offsetHeight)
+ if(ratio<1)pre.style.fontSize=parseFloat(getComputedStyle(pre).fontSize)*ratio+'px'
+}
+const beats=[],bars=[]
+let total=0
+data.scenes.forEach((scene,index)=>{
+ const base=total
+ for(const beat of scene.beats){
+  const duration=Math.max(3,beat.say.split(/\s+/).length*.405+.85)
+  beats.push({scene,index,beat,start:total,duration})
+  total+=duration
+ }
+ const bar=element('div','segment'),fill=element('i','')
+ bar.style.flex=total-base
+ bar.append(fill)
+ $('segments').append(bar)
+ bars.push({base,duration:total-base,fill})
 })
-function svg(tag,attrs,value=''){
- const node=document.createElementNS('http://www.w3.org/2000/svg',tag)
- for(const k in attrs)node.setAttribute(k,attrs[k])
- node.textContent=value;$('map').append(node)
+const clamp=t=>Math.max(0,Math.min(1,t))
+const lerp=(a,b,p)=>a+(b-a)*p
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+let current=-1,elapsed=0,active=false,last=0,frame,from,to,target,motions=[]
+let sound=true,serial=0,utterance=null
+const synth=window.speechSynthesis
+function localVoice(){
+ if(!synth||!window.SpeechSynthesisUtterance)return null
+ const lang=data.lang.split('-')[0]
+ const options=synth.getVoices().filter(v=>v.localService&&v.lang.split(/[-_]/)[0]===lang)
+ return options.find(v=>/enhanced|premium|покращ/i.test(v.name))||options[0]
 }
-function draw(p){
- const items=scenes[i].flow, narrow=innerWidth<600, m=items.length
- $('map').replaceChildren()
- $('map').setAttribute('viewBox',narrow?'0 0 260 '+m*58:'0 0 '+m*200+' 110')
- const pos=p*(m-1)
- svg('line',{x1:narrow?130:100,y1:narrow?29:55,x2:narrow?130:100+200*(m-1),y2:narrow?29+58*(m-1):55,stroke:'#7ca99a','stroke-width':2})
- items.forEach((label,n)=>{
- const x=narrow?130:100+n*200,y=narrow?29+n*58:55,on=n===Math.round(pos)
- svg('rect',{x:x-84,y:y-19,width:168,height:38,rx:9,fill:on?'#145949':'white'})
- svg('text',{x,y:y+5,'text-anchor':'middle',fill:on?'white':'#183a33','font-size':14},label)
- })
- svg('circle',{cx:narrow?35:100+pos*200,cy:narrow?29+pos*58:87,r:5,fill:'#de8724'})
- $('bar').value=p
- const marks=scenes[i].highlight
- Array.from($('snippet').children).forEach((line,k)=>line.classList.toggle('lit',active?marks[Math.round(p*(marks.length-1))]===k+1:marks.includes(k+1)))
+function icon(path){
+ return '<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>'
 }
-function stop(){
- active=false;token++;cancelAnimationFrame(frame)
- if(spoken)synth.cancel()
- spoken=false;$('play').textContent=elapsed?'▶ Продовжити':'▶ Поясни'
+function audioUI(){
+ const voiced=sound&&localVoice()
+ $('sound').innerHTML=icon('<path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="'+(voiced?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9l6 6m0-6-6 6')+'"/>')
+ $('sound').title=voiced?voiced.name:'Увімкнути озвучення'
+ $('sound').setAttribute('aria-pressed',String(!!voiced))
 }
-function show(n){
- elapsed=0;stop();i=n
- const s=scenes[i]
- duration=Math.max(5000,s.text.length*75)
- $('heading').textContent=s.title;$('story').textContent=s.text
- $('ref').textContent=s.source;$('test').textContent=s.test
- $('snippet').replaceChildren()
- s.code.split('\n').forEach(t=>{let line=document.createElement('span');line.textContent=t||' ';$('snippet').append(line)})
- Array.from($('tabs').children).forEach((b,n)=>b.setAttribute('aria-current',n===i))
- $('back').disabled=i===0;$('next').disabled=i===scenes.length-1
- draw(0)
+function cancelVoice(){
+ serial++
+ if(utterance)synth.cancel()
+ utterance=null
 }
-function play(){
- if(active){stop();return}
- active=true;const id=++token
- $('play').textContent='Ⅱ Пауза'
- const voice=voices[$('voice').selectedIndex-1]
- if(voice){
- const u=new SpeechSynthesisUtterance(scenes[i].text.slice(Math.floor(scenes[i].text.length*elapsed/duration)).replace(/^\S*\s/,(v)=>elapsed?'':v))
- u.voice=voice;u.lang=voice.lang;spoken=true
- u.onend=()=>{if(id===token)finish()}
- u.onerror=()=>{if(id===token)spoken=false}
- synth.speak(u)
+function notice(){
+ audioUI()
+ const note=element('span','','Немає локального голосу для '+data.lang)
+ note.id='status'
+ $('sound').append(note)
+ setTimeout(()=>note.remove(),3000)
+}
+function speak(){
+ cancelVoice()
+ const voice=sound&&localVoice()
+ if(!active||!voice)return
+ const b=beats[current],id=serial
+ const words=b.beat.say.split(/\s+/)
+ const pos=Math.floor(elapsed/b.duration*words.length)
+ const msg=new SpeechSynthesisUtterance(words.slice(pos).join(' '))
+ utterance=msg
+ msg.voice=voice;msg.lang=voice.lang;msg.rate=1
+ msg.onend=()=>{if(id===serial){utterance=null;elapsed=Math.max(elapsed,b.duration-.48)}}
+ msg.onerror=()=>{if(id===serial){utterance=null;sound=false;notice()}}
+ synth.speak(msg)
+}
+function moveTarget(){
+ fit()
+ const r=target.getBoundingClientRect()
+ to=[r.left+r.width*.65,r.bottom-(target.tagName==="MARK"?2:r.height*.21)]
+}
+function show(n,offset=0){
+ const b=beats[n],scene=b.scene,beat=b.beat
+ const changed=current<0||scene!==beats[current].scene
+ const old=cursor.getBoundingClientRect()
+ from=current<0?null:[old.left,old.top]
+ current=n;elapsed=offset
+ motions.forEach(a=>a.cancel());motions=[]
+ if(changed){
+  heading.textContent=''
+  const split=scene.title.indexOf('. ')
+  if(split>0)heading.append(scene.title.slice(0,split+2),element('em','',scene.title.slice(split+2)))
+  else heading.textContent=scene.title
  }
- start=performance.now()-elapsed
- function finish(){
- if(i+1<scenes.length){show(i+1);play()}
- else{elapsed=0;stop();draw(1);$('play').textContent='↻ Ще раз';$('play').dataset.done='1'}
+ if(scene.tickets){
+  if(changed){
+   visual.textContent=''
+   const pair=element('div','')
+   pair.id='pair'
+   pair.append(ticket(scene.tickets,0),ticket(scene.tickets,1))
+   visual.append(pair)
+  }
+  target=$('pair').children[Number(beat.target)-1].querySelector(n===0||scene.resolved?'.amt':'.serial')
+ }else{
+  visual.textContent=''
+  target=paintCode(scene,beat)
  }
- function tick(t){
- elapsed=Math.max(0,t-start)
- draw(Math.min(1,elapsed/duration))
- if(elapsed>=duration&&(!spoken||elapsed>duration*3))finish()
- else frame=requestAnimationFrame(tick)
+ $('speech').textContent=beat.say
+ moveTarget()
+ if(!from||offset>0||!active)from=to
+ if(!reduced&&active&&offset===0){
+  const enter=el=>{
+   const a=el.animate([{opacity:.04,transform:'translateY(14px)'},{opacity:1,transform:'translateY(0)'}],{duration:400,easing:'cubic-bezier(.2,.7,.2,1)',fill:'both'})
+   a.pause();motions.push(a)
+  }
+  if(changed){enter(heading);enter(visual)}
+  enter($('speech'))
+ }
+ draw()
+ speak()
+}
+function draw(){
+ const b=beats[current],t=b.start+elapsed
+ const p=reduced?1:clamp((elapsed-.09)/.69)
+ const q=p*p*(3-2*p)
+ const drift=reduced?0:clamp((elapsed-1.3)/1.1)
+ const away=drift*drift*(3-2*drift)
+ const dx=to[0]>innerWidth*.8?-1:1
+ cursor.style.transform='translate('+(lerp(from[0],to[0],q)+dx*away*15)+'px,'+(lerp(from[1],to[1],q)-Math.sin(p*Math.PI)*24+away*14)+'px)'
+ const clicked=p===1||(!active&&elapsed===0)
+ if(b.scene.tickets){
+  $('pair').classList.toggle('done',!!b.scene.resolved&&(clicked||b.beat!==b.scene.beats[0]))
+ }else target.parentNode.classList.toggle('focus',clicked)
+ const click=clamp((elapsed-.78)/.48)
+ $('ripple').style.opacity=reduced||click===0?0:(1-click)*.95
+ $('ripple').style.transform='scale('+(.18+1.25*click)+')'
+ cursor.lastElementChild.style.transform='scale('+(reduced?1:1-.14*Math.sin(Math.PI*Math.min(1,click*2)))+')'
+ for(const a of motions)a.currentTime=elapsed*1000
+ for(const bar of bars)bar.fill.style.transform='scaleX('+clamp((t-bar.base)/bar.duration)+')'
+ $('seek').value=Math.round(t/total*10000)
+ $('time').textContent=clock(t)+' / '+clock(total)
+}
+function controls(){
+ document.querySelector('main').classList.toggle('paused',!active)
+ $('play').innerHTML=icon(active?'<path d="M5 4h5v16H5zm9 0h5v16h-5z"/>':'<path d="M6 3L21 12 6 21Z"/>')
+ $('play').setAttribute('aria-label',active?'Пауза':'Відтворити')
+}
+function tick(now){
+ if(!active)return
+ const b=beats[current]
+ const delta=Math.min(.2,Math.max(0,(now-last)/1000));last=now
+ elapsed=Math.min(b.duration,elapsed+delta)
+ if(utterance&&elapsed>=b.duration-.25){
+  voiceWait+=delta
+  if(voiceWait>b.duration+3)cancelVoice()
+  else elapsed=b.duration-.25
+ }
+ draw()
+ if(elapsed>=b.duration){
+  if(current===beats.length-1){pause();return}
+  voiceWait=0;show(current+1)
  }
  frame=requestAnimationFrame(tick)
 }
-$('play').onclick=()=>{if($('bar').value===1&&!active&&elapsed===0)show(0);play()}
-$('back').onclick=()=>show(i-1);$('next').onclick=()=>show(i+1)
-if(synth){
- function refresh(){
- voices=synth.getVoices().filter(v=>v.localService)
- $('voice').length=1
- voices.forEach(v=>$('voice').add(new Option(v.lang+' · '+v.name)))
- }
- synth.onvoiceschanged=refresh;refresh()
+let voiceWait=0
+function pause(){
+ active=false;cancelAnimationFrame(frame);cancelVoice();controls()
 }
-$('voice').onchange=()=>{if(active){stop();play()}}
-window.onresize=()=>draw($('bar').value)
-show(0)
+function toggle(){
+ if(active){pause();return}
+ if(sound&&!localVoice()&&current===0&&elapsed===0)notice()
+ if(current===beats.length-1&&elapsed>=beats[current].duration)show(0)
+ if(current===0&&elapsed===0)from=[innerWidth*.49,innerHeight*.62]
+ active=true;last=performance.now();voiceWait=0
+ controls();speak();frame=requestAnimationFrame(tick)
+}
+function seek(t){
+ let n=beats.findIndex(b=>b.start+b.duration>t)
+ if(n<0)n=beats.length-1
+ voiceWait=0
+ show(n,Math.max(0,Math.min(beats[n].duration,t-beats[n].start)))
+}
+$('play').onclick=toggle
+$('stage').onclick=e=>{
+ if(!getSelection().isCollapsed)return
+ toggle()
+}
+$('seek').oninput=e=>{pause();seek(total*e.target.value/10000)}
+$('sound').onclick=()=>{
+ if(!localVoice()){notice();return}
+ sound=!sound;audioUI();speak()
+}
+if(synth)synth.onvoiceschanged=audioUI
+window.addEventListener('resize',()=>{moveTarget();from=to;draw()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+document.onkeydown=e=>{
+ if(e.code==='Space'&&e.target!==$('sound')){e.preventDefault();toggle()}
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault()
+  const n=Math.min(beats.length-1,Math.max(0,current+(e.key==='ArrowRight'?1:-1)))
+  show(n)
+ }
+}
+audioUI();controls();show(0)
 </script></html>
