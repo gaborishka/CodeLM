@@ -1,0 +1,107 @@
+<!doctype html><html lang="uk"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CodeLM</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#172d29;font:17px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:4vw 5vw}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #bbc9c3;padding-bottom:14px}b{letter-spacing:-1px;font-size:23px}small,summary{font:14px monospace;overflow-wrap:anywhere}h1{font-size:clamp(30px,4vw,48px);line-height:1.1;letter-spacing:-.04em;margin-bottom:0}button,select{font:inherit;padding:9px 15px;background:white;color:inherit;border:1px solid #cad5cf;border-radius:10px;cursor:pointer;max-width:100%}button:hover{border-color:#167665}button:disabled{opacity:.4}#risk{background:#ffebc9;border:none;text-align:left;margin-bottom:20px}#play,[aria-current=true]{background:#145949;color:white}article{background:white;border:1px solid #d7ded9;padding:clamp(14px,3vw,32px);border-radius:20px;margin:16px 0}h2{margin:14px 0 0;font-size:24px}svg{display:block;width:100%;background:#edf6f3;border-radius:12px;cursor:pointer}summary{cursor:pointer;color:#146854;padding:16px 0}pre{background:#102823;color:#edf9ef;overflow:auto;padding:16px 0;border-radius:10px;font:15px/1.8 monospace}pre span{display:block;padding:0 16px;min-width:max-content} .lit{background:#28594c;color:#bcffd1;box-shadow:inset 4px 0 #87ebac}footer{font-size:15px;color:#49645a}progress{width:100%;accent-color:#167665}#tabs button{font-size:14px}#voice{font-size:14px;max-width:100%}
+</style>
+<main><header><b>◈ CodeLM</b><small id="rev"></small></header>
+<h1 id="title"></h1><p id="intro"></p><button id="risk"></button>
+<nav id="tabs"></nav><article><svg id="map" aria-label="Відкрити код" role="button" tabindex="0"></svg>
+<h2 id="heading"></h2><p id="story"></p><details open id="panel"><summary id="ref"></summary><pre id="snippet"></pre></details><footer id="test"></footer></article>
+<progress id="bar" max="1" value="0"></progress>
+<nav><button id="back" aria-label="Назад">←</button><button id="play">▶ Поясни</button><button id="next" aria-label="Далі">→</button><select id="voice" aria-label="Озвучення"><option>Без звуку</option></select></nav></main>
+<script>
+const data=__STORY__, $=id=>document.getElementById(id), scenes=data.scenes
+let i=0,elapsed=0,start,frame,active=false,token=0,voices=[],duration,spoken=false
+const synth=window.speechSynthesis
+$('rev').textContent=data.revision
+document.title=$('title').textContent=data.title
+$('intro').textContent=data.summary
+$('risk').textContent='↘ '+data.question
+$('risk').onclick=()=>{show(data.focus-1);openCode()}
+function openCode(){$('panel').open=true;$('ref').scrollIntoView({block:'center'})}
+$('map').onclick=openCode
+$('map').onkeydown=e=>{if(e.key==='Enter')openCode()}
+scenes.forEach((s,n)=>{
+ const b=document.createElement('button')
+ b.textContent=(n+1)+' · '+s.title
+ b.onclick=()=>show(n)
+ $('tabs').append(b)
+})
+function svg(tag,attrs,value=''){
+ const node=document.createElementNS('http://www.w3.org/2000/svg',tag)
+ for(const k in attrs)node.setAttribute(k,attrs[k])
+ node.textContent=value;$('map').append(node)
+}
+function draw(p){
+ const items=scenes[i].flow, narrow=innerWidth<600, m=items.length
+ $('map').replaceChildren()
+ $('map').setAttribute('viewBox',narrow?'0 0 260 '+m*58:'0 0 '+m*200+' 110')
+ const pos=p*(m-1)
+ svg('line',{x1:narrow?130:100,y1:narrow?29:55,x2:narrow?130:100+200*(m-1),y2:narrow?29+58*(m-1):55,stroke:'#7ca99a','stroke-width':2})
+ items.forEach((label,n)=>{
+ const x=narrow?130:100+n*200,y=narrow?29+n*58:55,on=n===Math.round(pos)
+ svg('rect',{x:x-84,y:y-19,width:168,height:38,rx:9,fill:on?'#145949':'white'})
+ svg('text',{x,y:y+5,'text-anchor':'middle',fill:on?'white':'#183a33','font-size':14},label)
+ })
+ svg('circle',{cx:narrow?35:100+pos*200,cy:narrow?29+pos*58:87,r:5,fill:'#de8724'})
+ $('bar').value=p
+ const marks=scenes[i].highlight
+ Array.from($('snippet').children).forEach((line,k)=>line.classList.toggle('lit',active?marks[Math.round(p*(marks.length-1))]===k+1:marks.includes(k+1)))
+}
+function stop(){
+ active=false;token++;cancelAnimationFrame(frame)
+ if(spoken)synth.cancel()
+ spoken=false;$('play').textContent=elapsed?'▶ Продовжити':'▶ Поясни'
+}
+function show(n){
+ elapsed=0;stop();i=n
+ const s=scenes[i]
+ duration=Math.max(5000,s.text.length*75)
+ $('heading').textContent=s.title;$('story').textContent=s.text
+ $('ref').textContent=s.source;$('test').textContent=s.test
+ $('snippet').replaceChildren()
+ s.code.split('\n').forEach(t=>{let line=document.createElement('span');line.textContent=t||' ';$('snippet').append(line)})
+ Array.from($('tabs').children).forEach((b,n)=>b.setAttribute('aria-current',n===i))
+ $('back').disabled=i===0;$('next').disabled=i===scenes.length-1
+ draw(0)
+}
+function play(){
+ if(active){stop();return}
+ active=true;const id=++token
+ $('play').textContent='Ⅱ Пауза'
+ const voice=voices[$('voice').selectedIndex-1]
+ if(voice){
+ const u=new SpeechSynthesisUtterance(scenes[i].text.slice(Math.floor(scenes[i].text.length*elapsed/duration)).replace(/^\S*\s/,(v)=>elapsed?'':v))
+ u.voice=voice;u.lang=voice.lang;spoken=true
+ u.onend=()=>{if(id===token)finish()}
+ u.onerror=()=>{if(id===token)spoken=false}
+ synth.speak(u)
+ }
+ start=performance.now()-elapsed
+ function finish(){
+ if(i+1<scenes.length){show(i+1);play()}
+ else{elapsed=0;stop();draw(1);$('play').textContent='↻ Ще раз';$('play').dataset.done='1'}
+ }
+ function tick(t){
+ elapsed=Math.max(0,t-start)
+ draw(Math.min(1,elapsed/duration))
+ if(elapsed>=duration&&(!spoken||elapsed>duration*3))finish()
+ else frame=requestAnimationFrame(tick)
+ }
+ frame=requestAnimationFrame(tick)
+}
+$('play').onclick=()=>{if($('bar').value===1&&!active&&elapsed===0)show(0);play()}
+$('back').onclick=()=>show(i-1);$('next').onclick=()=>show(i+1)
+if(synth){
+ function refresh(){
+ voices=synth.getVoices().filter(v=>v.localService)
+ $('voice').length=1
+ voices.forEach(v=>$('voice').add(new Option(v.lang+' · '+v.name)))
+ }
+ synth.onvoiceschanged=refresh;refresh()
+}
+$('voice').onchange=()=>{if(active){stop();play()}}
+window.onresize=()=>draw($('bar').value)
+show(0)
+</script></html>
