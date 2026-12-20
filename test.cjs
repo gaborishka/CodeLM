@@ -3,7 +3,6 @@ const check=(ok,message)=>{if(!ok)throw Error(message)}
 check(document.documentElement.lang==="en-US","English document")
 check($("play").getAttribute("aria-label")==="Play","English player")
 check(!localVoice()||/^en([-_]|$)/i.test(localVoice().lang),"English voice")
-sound=false
 check(document.querySelectorAll('.ticket').length===2,'opening')
 $('play').click()
 check(active,'play')

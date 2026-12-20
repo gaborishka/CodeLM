@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en-US"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>CodeLM</title>
 <style>
 *{box-sizing:border-box}
@@ -137,12 +137,15 @@ function fit(){
  const ratio=Math.min(1,(visual.clientWidth*.92)/pre.scrollWidth,(visual.clientHeight-68)/pre.offsetHeight)
  if(ratio<1)pre.style.fontSize=parseFloat(getComputedStyle(pre).fontSize)*ratio+'px'
 }
+const track=data.narration
+const player=track.src?new Audio(track.src):null
 const beats=[],bars=[]
 let total=0
 data.scenes.forEach((scene,index)=>{
  const base=total
  for(const beat of scene.beats){
-  const duration=Math.max(3,beat.say.split(/\s+/).length*.405+.85)
+  const duration=player?track.times[beats.length+1]-total:
+    Math.max(3,beat.say.split(/\s+/).length*.405/track.speed+.85)
   beats.push({scene,index,beat,start:total,duration})
   total+=duration
  }
@@ -157,10 +160,14 @@ const lerp=(a,b,p)=>a+(b-a)*p
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 let current=-1,elapsed=0,active=false,last=0,frame,from,to,target,motions=[]
 let sound=true,serial=0,utterance=null
-const synth=window.speechSynthesis
+const synth=player?null:window.speechSynthesis
 function localVoice(){
  if(!synth||!window.SpeechSynthesisUtterance)return null
  const options=synth.getVoices().filter(v=>v.localService&&/^en([-_]|$)/i.test(v.lang))
+ if(track.voice.toLowerCase()!=='auto'){
+  const preferred=options.find(v=>v.name.toLowerCase()===track.voice.toLowerCase()||v.voiceURI===track.voice)
+  if(preferred)return preferred
+ }
  const rank=v=>(v.lang.replace('_','-').toLowerCase()===data.lang.toLowerCase()?2:0)+Number(/enhanced|premium/i.test(v.name))
  return options.sort((a,b)=>rank(b)-rank(a))[0]
 }
@@ -168,7 +175,7 @@ function icon(path){
  return '<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>'
 }
 function audioUI(){
- const voiced=sound&&localVoice()
+ const voiced=sound&&(player||localVoice())
  $('sound').innerHTML=icon('<path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="'+(voiced?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9l6 6m0-6-6 6')+'"/>')
  $('sound').title=voiced?'Mute narration':'Enable narration'
  $('sound').setAttribute('aria-pressed',String(!!voiced))
@@ -178,23 +185,24 @@ function cancelVoice(){
  if(utterance)synth.cancel()
  utterance=null
 }
-function notice(){
+function notice(message="No local English voice available"){
  audioUI()
- const note=element('span','','No local English voice available')
+ const note=element('span','',message)
  note.id='status'
  $('sound').append(note)
  setTimeout(()=>note.remove(),3000)
 }
 function speak(){
+ if(player)return
  cancelVoice()
  const voice=sound&&localVoice()
  if(!active||!voice)return
  const b=beats[current],id=serial
- const words=b.beat.say.split(/\s+/)
+ const words=(b.beat.spoken||b.beat.say).split(/\s+/)
  const pos=Math.floor(elapsed/b.duration*words.length)
  const msg=new SpeechSynthesisUtterance(words.slice(pos).join(' '))
  utterance=msg
- msg.voice=voice;msg.lang=voice.lang;msg.rate=1
+ msg.voice=voice;msg.lang=voice.lang;msg.rate=track.speed
  msg.onend=()=>{if(id===serial){utterance=null;elapsed=Math.max(elapsed,b.duration-.48)}}
  msg.onerror=()=>{if(id===serial){utterance=null;sound=false;notice()}}
  synth.speak(msg)
@@ -232,8 +240,8 @@ function show(n,offset=0){
  }
  $('speech').textContent=beat.say
  moveTarget()
- if(!from||offset>0||!active)from=to
- if(!reduced&&active&&offset===0){
+ if(!from||offset>.16||!active)from=to
+ if(!reduced&&active&&offset<.16){
   const enter=el=>{
    const a=el.animate([{opacity:.04,transform:'translateY(14px)'},{opacity:1,transform:'translateY(0)'}],{duration:400,easing:'cubic-bezier(.2,.7,.2,1)',fill:'both'})
    a.pause();motions.push(a)
@@ -270,8 +278,21 @@ function controls(){
  $('play').innerHTML=icon(active?'<path d="M5 4h5v16H5zm9 0h5v16h-5z"/>':'<path d="M6 3L21 12 6 21Z"/>')
  $('play').setAttribute('aria-label',active?'Pause':'Play')
 }
+function follow(t){
+ let n=beats.findIndex(b=>t<b.start+b.duration)
+ if(n<0)n=beats.length-1
+ const offset=Math.max(0,Math.min(t-beats[n].start,beats[n].duration))
+ if(n!==current)show(n,offset)
+ else{elapsed=offset;draw()}
+}
+if(player)player.onended=()=>{pause();follow(total)}
 function tick(now){
  if(!active)return
+ if(player){
+  follow(player.currentTime)
+  frame=requestAnimationFrame(tick)
+  return
+ }
  const b=beats[current]
  const delta=Math.min(.2,Math.max(0,(now-last)/1000));last=now
  elapsed=Math.min(b.duration,elapsed+delta)
@@ -289,17 +310,23 @@ function tick(now){
 }
 let voiceWait=0
 function pause(){
+ if(player)player.pause()
  active=false;cancelAnimationFrame(frame);cancelVoice();controls()
 }
 function toggle(){
  if(active){pause();return}
- if(sound&&!localVoice()&&current===0&&elapsed===0)notice()
- if(current===beats.length-1&&elapsed>=beats[current].duration)show(0)
+ if(!player&&sound&&!localVoice()&&current===0&&elapsed===0)notice()
+ if(current===beats.length-1&&elapsed>=beats[current].duration)seek(0)
+ if(player)player.play().catch(err=>{
+  if(err.name==='AbortError')return
+  pause();notice('Open this file in a browser with audio support.')
+ })
  if(current===0&&elapsed===0)from=[innerWidth*.49,innerHeight*.62]
  active=true;last=performance.now();voiceWait=0
  controls();speak();frame=requestAnimationFrame(tick)
 }
 function seek(t){
+ if(player)player.currentTime=t
  let n=beats.findIndex(b=>b.start+b.duration>t)
  if(n<0)n=beats.length-1
  voiceWait=0
@@ -312,10 +339,11 @@ $('stage').onclick=e=>{
 }
 $('seek').oninput=e=>{pause();seek(total*e.target.value/10000)}
 $('sound').onclick=()=>{
+ if(player){sound=!sound;player.muted=!sound;audioUI();return}
  if(!localVoice()){notice();return}
  sound=!sound;audioUI();speak()
 }
-if(synth)synth.onvoiceschanged=audioUI
+if(synth)synth.onvoiceschanged=()=>{audioUI();if(active&&!utterance&&sound)speak()}
 window.addEventListener('resize',()=>{moveTarget();from=to;draw()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 document.onkeydown=e=>{
@@ -323,7 +351,7 @@ document.onkeydown=e=>{
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
   e.preventDefault()
   const n=Math.min(beats.length-1,Math.max(0,current+(e.key==='ArrowRight'?1:-1)))
-  show(n)
+  seek(beats[n].start)
  }
 }
 audioUI();controls();show(0)

@@ -19,7 +19,8 @@
         },
         {
           "target": "2",
-          "say": "Then I got ten more. See that ID? Both say B42."
+          "say": "Then I got ten more. See that ID? Both say B42.",
+          "spoken": "Then I got ten more. See that ID? Both say B forty-two."
         }
       ]
     },
@@ -30,7 +31,7 @@
       "beats": [
         {
           "target": "db.add",
-          "say": "The payment service sent the same event twice. We added points both times."
+          "say": "The payment service sent the same event twice, and we added points both times."
         }
       ]
     },
@@ -41,15 +42,15 @@
       "beats": [
         {
           "target": "event.id",
-          "say": "Here's what I changed. We now record the event ID before we add any points."
+          "say": "Here's what I changed. Before we add any points, we record the event ID."
         },
         {
           "target": "return",
-          "say": "If we've already seen that ID, we stop here."
+          "say": "If we've already seen that ID, we stop right here."
         },
         {
           "target": "event.user",
-          "say": "The same customer can still earn points on another booking. That payment gets a new ID."
+          "say": "Why not use the customer ID? Because the same person can make another booking."
         }
       ]
     },
@@ -60,11 +61,11 @@
       "beats": [
         {
           "target": "INSERT",
-          "say": "I let the database decide who gets to write the ID. It has to be unique."
+          "say": "Now, what if both copies arrive together? I let the database handle that."
         },
         {
           "target": "ON CONFLICT(id) DO NOTHING",
-          "say": "The second insert does nothing. I ran two workers in parallel and got ten points total."
+          "say": "Only the first insert succeeds. I ran two workers in parallel, and got ten points in total."
         }
       ]
     },
@@ -75,11 +76,11 @@
       "beats": [
         {
           "target": "db.add",
-          "say": "If we saved the ID and this line failed, we'd skip the retry. The customer would get nothing."
+          "say": "There's one more catch. If we save the ID and this line fails, the retry gets skipped."
         },
         {
           "target": "db.transaction()",
-          "say": "So I put both writes in one transaction. If this fails, the database rolls back the ID too."
+          "say": "That's why both writes go in one transaction. If either one fails, we undo both."
         }
       ]
     },
@@ -94,7 +95,7 @@
       "beats": [
         {
           "target": "2",
-          "say": "I forced the points update to fail, then sent the same event again."
+          "say": "I tested that by forcing the points update to fail, then sending the same event again."
         },
         {
           "target": "1",
