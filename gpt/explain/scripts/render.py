@@ -1,5 +1,6 @@
 """Compile a guided review with the Python standard library."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,10 @@ def sequence(obj, key):
 
 def render(data):
     check(data, "title revision evidence lang")
+    if not re.fullmatch(r"en(?:-[A-Z]{2})?", data["lang"]):
+        raise ValueError("Choose an English locale, for example en-US")
+    if re.search(r"[\u0400-\u052f]", json.dumps(data, ensure_ascii=False)):
+        raise ValueError("Use English text and select a different verbatim source excerpt")
     for scene in sequence(data, "scenes"):
         check(scene, "title")
         if "tickets" in scene:

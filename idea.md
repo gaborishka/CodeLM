@@ -1,59 +1,59 @@
-# CodeLM — «Проведи мене по цьому PR»
+# CodeLM — “Walk me through this PR”
 
-*Робоча назва · Продуктова гіпотеза*
+*Working title · Product hypothesis*
 
-Після виконання задачі AI-агент створює інтерактивний HTML-розбір змін. Рев’юер відкриває його у браузері й проходить код так, ніби автор PR ділиться екраном і пояснює свої рішення.
+After finishing a task, an AI agent creates an interactive HTML walkthrough of the changes. The reviewer opens it in a browser and follows along as if the PR author were sharing their screen and explaining their decisions.
 
-## Звідки взялася ідея
+## Where the idea came from
 
-Коли я відкриваю складний pull request і не розумію, з чого почати, я телефоную автору. Він відкриває потрібне місце в коді, показує, як усе працювало раніше, і веде мене далі. Щойно я розумію логіку, то можу продовжити рев’ю сам.
+When I open a complicated pull request and have no idea where to start, I call the author. They pull up the right piece of code, show me how it used to work, and walk me through the changes. Once I understand the logic, I can finish the review on my own.
 
-Такий дзвінок економить час, бо автор уже знає, **у якому порядку показати зміни і що можна пропустити**. Коли код написав агент, цей контекст часто залишається в сесії. Рев’юеру доводиться відновлювати його з diff, а розробнику, який поставив задачу, з часом теж.
+That call saves time because the author already knows **what to show first and what to skip**. When an agent writes the code, that context often stays in the session. The reviewer has to reconstruct it from the diff. A few weeks later, so does the developer who assigned the task.
 
-Чи можна зберегти найкориснішу частину такого дзвінка й відкрити її тоді, коли вона потрібна?
+Could we save the most useful part of that call and replay it whenever someone needs it?
 
-## Як це відчувається
+## What it feels like
 
-Уявімо PR, який виправляє подвійне нарахування бонусів за бронювання. На першому екрані рев’юер одразу бачить суть зміни й відкрите питання.
+Imagine a PR that fixes duplicate rewards for a booking. The first screen gives the reviewer the gist of the change and a question worth investigating.
 
-> Платіжний сервіс міг двічі надіслати одну подію. Раніше кожна доставка додавала бонуси. Тепер обробник записує ідентифікатор події перед нарахуванням. Що станеться, якщо процес зупиниться між цими двома діями?
+> The payment service could deliver the same event twice. We used to award points on every delivery. Now the handler records the event ID before awarding points. What happens if the process stops between those two writes?
 
-Рев’юер натискає **«Поясни»**. На схемі одна подія двічі доходить до обробника. Перший прохід показує стару поведінку. На другому видно, де нова перевірка зупиняє повторну обробку. Голос веде розповідь, а відповідні рядки коду підсвічуються.
+The reviewer presses **Play**. They see the same event reach the handler twice. The first pass shows the old behavior. The next pass shows where the new check stops the duplicate. The narrator walks through the logic while the relevant lines light up.
 
-На словах про можливий збій рев’юер ставить розбір на паузу. Натискає на обробник, відкриває diff і перевіряє, чи запис події та нарахування входять до однієї транзакції. Поруч можна відкрити тест на повторну доставку й побачити, чи покриває він також збій між операціями.
+When the narrator mentions a possible failure, the reviewer pauses. They click the handler, open the diff, and check whether the event ID and the points are written in the same transaction. They can also open the duplicate delivery test and see whether it covers a failure between the two writes.
 
-Якщо рев’юер уже знає цей механізм, він може перейти до питання про транзакцію просто з першого екрана.
+A reviewer who already understands the mechanism can jump straight to the transaction question.
 
-## Як агент обирає, що показати
+## How the agent decides what to show
 
-**Тривалість визначає задача.** Для зміни однієї умови може вистачити фрагмента коду й граничного випадку. Для зміни протоколу між сервісами знадобиться кілька сцен. Кількість змінених файлів сама по собі нічого не вирішує.
+**Let the task determine the length.** One changed condition might need only a snippet and a boundary case. A protocol change across services may take several scenes. File count alone tells us very little.
 
-Кожна сцена має допомогти відповісти хоча б на одне запитання.
+Each scene should help the reviewer answer at least one question.
 
-- Що тепер відбувається інакше?
-- Чому обрали це рішення і який компроміс прийняли?
-- Де в коді це можна перевірити?
-- Який сценарій залишається під питанням?
+- What happens differently now?
+- Why did we choose this approach, and what trade-off did we accept?
+- Where can I verify that in the code?
+- Which scenario still needs checking?
 
-Якщо без сцени рев’юер так само добре розумітиме зміну, її можна прибрати. Подробиці відкриваються на вимогу. Увесь зміст доступний і без звуку.
+Cut any scene the reviewer can skip without losing understanding. Reveal details on demand. Keep the entire walkthrough usable without sound.
 
-**Довіра до пояснення важливіша за плавність розповіді.** Поведінку агент показує на конкретній версії коду. Причини рішення бере із задачі або зафіксованих домовленостей у сесії. Якщо мотив невідомий, агент прямо це позначає. Для тестів окремо вказує, які з них справді запускав і з яким результатом.
+**Earn the reviewer’s trust.** Show behavior against a specific code revision. Use the task or recorded decisions in the session to explain intent. Say when the reason is unknown. Distinguish the tests the agent ran and their results from tests it only read or proposes to add.
 
-## Перша версія
+## First experiment
 
-Один скіл для Codex, одна завершена задача, один HTML-файл.
+One Codex skill, one completed task, one HTML file.
 
-1. Розробник викликає `/explain` у сесії, де агент виконав задачу.
-2. Агент звіряє контекст задачі з фактичним diff і готує сценарій у JSON. Кожна сцена містить пояснення, візуальний приклад і посилання на відповідний код або тест.
-3. Локальна бібліотека збирає самодостатній HTML-файл. Браузер відтворює сцени, анімовані SVG-схеми й підсвічування коду. Для озвучки можна вибрати доступний системний голос.
-4. Автор переглядає результат і за бажанням передає файл рев’юеру через дозволений командою канал. Файл може містити фрагменти приватного коду.
+1. The developer calls `/explain` in the session where the agent completed the task.
+2. The agent checks the task context against the actual diff and writes a JSON script. Each scene combines an explanation, a visual example and a reference to the relevant code or test.
+3. A local renderer builds a self-contained HTML file. The browser plays the scenes, animates SVG illustrations and highlights code. A local English system voice can narrate the walkthrough.
+4. The author checks the file and decides whether to share it with a reviewer through an approved team channel. It may contain private source code.
 
-Для першого експерименту вистачить відтворення, паузи, переходів між сценами й відкриття коду. Окремий бекенд, чат, платну озвучку, експорт у відео та дайджести кількох репозиторіїв можна відкласти.
+Start with playback, pause, navigation and close inspection of the code. A backend, chat, paid voice generation, video export and multi-repository digests can wait.
 
-## Як зрозуміти, чи це працює
+## How to tell whether it works
 
-Відібрати кілька реальних PR, щодо яких зазвичай хочеться зателефонувати автору. Для кожного дати одному рев’юеру звичайний опис і diff, іншому — ті самі матеріали з інтерактивним розбором. На наступному PR поміняти ролі.
+Pick several real pull requests that would normally prompt a call to the author. Give one reviewer the description and diff. Give another the same material plus the walkthrough. Swap roles for the next PR.
 
-Попросити кожного своїми словами пояснити, що змінилося, показати ключове місце в коді й назвати сценарій, який варто перевірити. Звірити відповіді з кодом та автором. Зафіксувати час до правильної відповіді, потребу в дзвінку й час автора на виправлення розбору.
+Ask each reviewer to explain the change in their own words, point to the key code and name a scenario worth checking. Verify their answers against the code and with the author. Record time to a correct answer, whether a call was necessary and how long the author spent correcting the walkthrough.
 
-**Ознака цінності** — рев’юери швидше доходять до самостійної перевірки коду, зберігають точність і самі просять такий розбір для наступного складного PR. Якщо вони просто впевненіше переказують помилку агента, гіпотеза провалилася.
+**Success means reviewers reach an independent, accurate assessment sooner and ask for another walkthrough on the next difficult PR.** If they simply repeat an agent’s mistake with more confidence, the hypothesis has failed.

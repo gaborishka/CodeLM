@@ -1,104 +1,104 @@
 {
-  "title": "Бонус за бронювання",
-  "lang": "uk-UA",
-  "revision": "Демо  /  bonus.py  ·  68e142d9",
-  "evidence": "python3 examples/test_bonus.py -v · 4/4 · SQLite",
+  "title": "Booking rewards",
+  "lang": "en-US",
+  "revision": "Demo  /  bonus.py  ·  68e142d9",
+  "evidence": "python3 examples/test_bonus.py -v · 4/4 passed · SQLite",
   "scenes": [
     {
-      "title": "Одна оплата. Два бонуси.",
+      "title": "One payment. Two rewards.",
       "tickets": [
         "B42",
         "+10",
-        "балів"
+        "points"
       ],
       "resolved": false,
       "beats": [
         {
           "target": "1",
-          "say": "Дивись, я оплатив одне бронювання й отримав десять балів."
+          "say": "I paid for one booking and got ten points."
         },
         {
           "target": "2",
-          "say": "А ось ще десять. Бачиш? Номер події той самий."
+          "say": "Then I got ten more. See that ID? Both say B42."
         }
       ]
     },
     {
-      "title": "Звідки взялися зайві бали?",
+      "title": "Where did the extra points come from?",
       "source": "bonus.py  ·  31–32",
       "code": "def before(db, event):\n    db.add(event.user, 10)",
       "beats": [
         {
           "target": "db.add",
-          "say": "Платіжний сервіс повторно надіслав підтвердження. А ми щоразу додавали бали."
+          "say": "The payment service sent the same event twice. We added points both times."
         }
       ]
     },
     {
-      "title": "Чому саме ID події?",
+      "title": "Why use the event ID?",
       "source": "bonus.py  ·  35–39",
       "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)",
       "beats": [
         {
           "target": "event.id",
-          "say": "Я додав перевірку за номером події. Ось тут ми записуємо його вперше."
+          "say": "Here's what I changed. We now record the event ID before we add any points."
         },
         {
           "target": "return",
-          "say": "Прийшла та сама подія? Виходимо тут."
+          "say": "If we've already seen that ID, we stop here."
         },
         {
           "target": "event.user",
-          "say": "У другої оплати буде інший номер. Отже, той самий клієнт зможе отримати ще один бонус."
+          "say": "The same customer can still earn points on another booking. That payment gets a new ID."
         }
       ]
     },
     {
-      "title": "А якщо обидві копії прийдуть разом?",
+      "title": "What if both copies arrive at once?",
       "source": "bonus.py  ·  22–23",
       "code": "            INSERT INTO seen VALUES (?)\n            ON CONFLICT(id) DO NOTHING",
       "beats": [
         {
           "target": "INSERT",
-          "say": "Я одразу пробую записати номер у базу. У цій таблиці він унікальний."
+          "say": "I let the database decide who gets to write the ID. It has to be unique."
         },
         {
           "target": "ON CONFLICT(id) DO NOTHING",
-          "say": "База відхилить дубль. Я запустив два обробники одночасно й отримав рівно десять балів."
+          "say": "The second insert does nothing. I ran two workers in parallel and got ten points total."
         }
       ]
     },
     {
-      "title": "А якщо після запису стався збій?",
+      "title": "What if the points never land?",
       "source": "bonus.py  ·  35–39",
       "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)",
       "beats": [
         {
           "target": "db.add",
-          "say": "Якби ми зберегли номер окремо, повторну спробу було б заблоковано. Клієнт залишився б без балів."
+          "say": "If we saved the ID and this line failed, we'd skip the retry. The customer would get nothing."
         },
         {
           "target": "db.transaction()",
-          "say": "Тому я об’єднав обидва записи в одну транзакцію. Якщо другий не вдасться, скасується й перший."
+          "say": "So I put both writes in one transaction. If this fails, the database rolls back the ID too."
         }
       ]
     },
     {
-      "title": "Одна оплата. Один бонус.",
+      "title": "One payment. One reward.",
       "tickets": [
         "B42",
         "+10",
-        "балів"
+        "points"
       ],
       "resolved": true,
       "beats": [
         {
           "target": "2",
-          "say": "Перевірив це в тесті. Під час нарахування викликав помилку, а потім повторив доставку."
+          "say": "I forced the points update to fail, then sent the same event again."
         },
         {
           "target": "1",
-          "say": "І ось результат. На балансі рівно десять балів."
+          "say": "The retry worked. Ten points, exactly once."
         }
       ]
     }

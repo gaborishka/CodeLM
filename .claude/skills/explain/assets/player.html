@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uk"><meta charset="utf-8">
+<html lang="en-US"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>CodeLM</title>
@@ -75,10 +75,10 @@ input{position:absolute;width:100%;height:36px;opacity:0;cursor:pointer;margin:0
 <div id="pointer"><div id="ripple"></div><svg viewBox="0 0 32 38"><path d="M2 3Q2 1 4 2L29 21Q31 23 28 23L17 23L11 34Q10 36 9 33Z" fill="#fff" stroke="#181822" stroke-width="2.1" stroke-linejoin="round"/></svg></div>
 </section>
 <nav>
-<button id="play" aria-label="Відтворити"></button>
-<div id="track"><div id="segments"></div><input type="range" id="seek" aria-label="Позиція" min="0" max="10000" value="0"></div>
+<button id="play" aria-label="Play"></button>
+<div id="track"><div id="segments"></div><input type="range" id="seek" aria-label="Seek" min="0" max="10000" value="0"></div>
 <span id="time"></span>
-<button id="sound" aria-label="Озвучення"></button>
+<button id="sound" aria-label="Narration"></button>
 </nav>
 </main>
 <script>
@@ -160,9 +160,9 @@ let sound=true,serial=0,utterance=null
 const synth=window.speechSynthesis
 function localVoice(){
  if(!synth||!window.SpeechSynthesisUtterance)return null
- const lang=data.lang.split('-')[0]
- const options=synth.getVoices().filter(v=>v.localService&&v.lang.split(/[-_]/)[0]===lang)
- return options.find(v=>/enhanced|premium|покращ/i.test(v.name))||options[0]
+ const options=synth.getVoices().filter(v=>v.localService&&/^en([-_]|$)/i.test(v.lang))
+ const rank=v=>(v.lang.replace('_','-').toLowerCase()===data.lang.toLowerCase()?2:0)+Number(/enhanced|premium/i.test(v.name))
+ return options.sort((a,b)=>rank(b)-rank(a))[0]
 }
 function icon(path){
  return '<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>'
@@ -170,7 +170,7 @@ function icon(path){
 function audioUI(){
  const voiced=sound&&localVoice()
  $('sound').innerHTML=icon('<path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="'+(voiced?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9l6 6m0-6-6 6')+'"/>')
- $('sound').title=voiced?voiced.name:'Увімкнути озвучення'
+ $('sound').title=voiced?'Mute narration':'Enable narration'
  $('sound').setAttribute('aria-pressed',String(!!voiced))
 }
 function cancelVoice(){
@@ -180,7 +180,7 @@ function cancelVoice(){
 }
 function notice(){
  audioUI()
- const note=element('span','','Немає локального голосу для '+data.lang)
+ const note=element('span','','No local English voice available')
  note.id='status'
  $('sound').append(note)
  setTimeout(()=>note.remove(),3000)
@@ -268,7 +268,7 @@ function draw(){
 function controls(){
  document.querySelector('main').classList.toggle('paused',!active)
  $('play').innerHTML=icon(active?'<path d="M5 4h5v16H5zm9 0h5v16h-5z"/>':'<path d="M6 3L21 12 6 21Z"/>')
- $('play').setAttribute('aria-label',active?'Пауза':'Відтворити')
+ $('play').setAttribute('aria-label',active?'Pause':'Play')
 }
 function tick(now){
  if(!active)return

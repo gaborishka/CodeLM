@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uk"><meta charset="utf-8">
+<html lang="en-US"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>CodeLM</title>
@@ -75,15 +75,15 @@ input{position:absolute;width:100%;height:36px;opacity:0;cursor:pointer;margin:0
 <div id="pointer"><div id="ripple"></div><svg viewBox="0 0 32 38"><path d="M2 3Q2 1 4 2L29 21Q31 23 28 23L17 23L11 34Q10 36 9 33Z" fill="#fff" stroke="#181822" stroke-width="2.1" stroke-linejoin="round"/></svg></div>
 </section>
 <nav>
-<button id="play" aria-label="Відтворити"></button>
-<div id="track"><div id="segments"></div><input type="range" id="seek" aria-label="Позиція" min="0" max="10000" value="0"></div>
+<button id="play" aria-label="Play"></button>
+<div id="track"><div id="segments"></div><input type="range" id="seek" aria-label="Seek" min="0" max="10000" value="0"></div>
 <span id="time"></span>
-<button id="sound" aria-label="Озвучення"></button>
+<button id="sound" aria-label="Narration"></button>
 </nav>
 </main>
 <script>
 'use strict'
-const data={"title": "\u0411\u043e\u043d\u0443\u0441 \u0437\u0430 \u0431\u0440\u043e\u043d\u044e\u0432\u0430\u043d\u043d\u044f", "lang": "uk-UA", "revision": "\u0414\u0435\u043c\u043e  /  bonus.py  \u00b7  68e142d9", "evidence": "python3 examples/test_bonus.py -v \u00b7 4/4 \u00b7 SQLite", "scenes": [{"title": "\u041e\u0434\u043d\u0430 \u043e\u043f\u043b\u0430\u0442\u0430. \u0414\u0432\u0430 \u0431\u043e\u043d\u0443\u0441\u0438.", "tickets": ["B42", "+10", "\u0431\u0430\u043b\u0456\u0432"], "resolved": false, "beats": [{"target": "1", "say": "\u0414\u0438\u0432\u0438\u0441\u044c, \u044f \u043e\u043f\u043b\u0430\u0442\u0438\u0432 \u043e\u0434\u043d\u0435 \u0431\u0440\u043e\u043d\u044e\u0432\u0430\u043d\u043d\u044f \u0439 \u043e\u0442\u0440\u0438\u043c\u0430\u0432 \u0434\u0435\u0441\u044f\u0442\u044c \u0431\u0430\u043b\u0456\u0432."}, {"target": "2", "say": "\u0410 \u043e\u0441\u044c \u0449\u0435 \u0434\u0435\u0441\u044f\u0442\u044c. \u0411\u0430\u0447\u0438\u0448? \u041d\u043e\u043c\u0435\u0440 \u043f\u043e\u0434\u0456\u0457 \u0442\u043e\u0439 \u0441\u0430\u043c\u0438\u0439."}]}, {"title": "\u0417\u0432\u0456\u0434\u043a\u0438 \u0432\u0437\u044f\u043b\u0438\u0441\u044f \u0437\u0430\u0439\u0432\u0456 \u0431\u0430\u043b\u0438?", "source": "bonus.py  \u00b7  31\u201332", "code": "def before(db, event):\n    db.add(event.user, 10)", "beats": [{"target": "db.add", "say": "\u041f\u043b\u0430\u0442\u0456\u0436\u043d\u0438\u0439 \u0441\u0435\u0440\u0432\u0456\u0441 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e \u043d\u0430\u0434\u0456\u0441\u043b\u0430\u0432 \u043f\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043d\u043d\u044f. \u0410 \u043c\u0438 \u0449\u043e\u0440\u0430\u0437\u0443 \u0434\u043e\u0434\u0430\u0432\u0430\u043b\u0438 \u0431\u0430\u043b\u0438."}]}, {"title": "\u0427\u043e\u043c\u0443 \u0441\u0430\u043c\u0435 ID \u043f\u043e\u0434\u0456\u0457?", "source": "bonus.py  \u00b7  35\u201339", "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)", "beats": [{"target": "event.id", "say": "\u042f \u0434\u043e\u0434\u0430\u0432 \u043f\u0435\u0440\u0435\u0432\u0456\u0440\u043a\u0443 \u0437\u0430 \u043d\u043e\u043c\u0435\u0440\u043e\u043c \u043f\u043e\u0434\u0456\u0457. \u041e\u0441\u044c \u0442\u0443\u0442 \u043c\u0438 \u0437\u0430\u043f\u0438\u0441\u0443\u0454\u043c\u043e \u0439\u043e\u0433\u043e \u0432\u043f\u0435\u0440\u0448\u0435."}, {"target": "return", "say": "\u041f\u0440\u0438\u0439\u0448\u043b\u0430 \u0442\u0430 \u0441\u0430\u043c\u0430 \u043f\u043e\u0434\u0456\u044f? \u0412\u0438\u0445\u043e\u0434\u0438\u043c\u043e \u0442\u0443\u0442."}, {"target": "event.user", "say": "\u0423 \u0434\u0440\u0443\u0433\u043e\u0457 \u043e\u043f\u043b\u0430\u0442\u0438 \u0431\u0443\u0434\u0435 \u0456\u043d\u0448\u0438\u0439 \u043d\u043e\u043c\u0435\u0440. \u041e\u0442\u0436\u0435, \u0442\u043e\u0439 \u0441\u0430\u043c\u0438\u0439 \u043a\u043b\u0456\u0454\u043d\u0442 \u0437\u043c\u043e\u0436\u0435 \u043e\u0442\u0440\u0438\u043c\u0430\u0442\u0438 \u0449\u0435 \u043e\u0434\u0438\u043d \u0431\u043e\u043d\u0443\u0441."}]}, {"title": "\u0410 \u044f\u043a\u0449\u043e \u043e\u0431\u0438\u0434\u0432\u0456 \u043a\u043e\u043f\u0456\u0457 \u043f\u0440\u0438\u0439\u0434\u0443\u0442\u044c \u0440\u0430\u0437\u043e\u043c?", "source": "bonus.py  \u00b7  22\u201323", "code": "            INSERT INTO seen VALUES (?)\n            ON CONFLICT(id) DO NOTHING", "beats": [{"target": "INSERT", "say": "\u042f \u043e\u0434\u0440\u0430\u0437\u0443 \u043f\u0440\u043e\u0431\u0443\u044e \u0437\u0430\u043f\u0438\u0441\u0430\u0442\u0438 \u043d\u043e\u043c\u0435\u0440 \u0443 \u0431\u0430\u0437\u0443. \u0423 \u0446\u0456\u0439 \u0442\u0430\u0431\u043b\u0438\u0446\u0456 \u0432\u0456\u043d \u0443\u043d\u0456\u043a\u0430\u043b\u044c\u043d\u0438\u0439."}, {"target": "ON CONFLICT(id) DO NOTHING", "say": "\u0411\u0430\u0437\u0430 \u0432\u0456\u0434\u0445\u0438\u043b\u0438\u0442\u044c \u0434\u0443\u0431\u043b\u044c. \u042f \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0432 \u0434\u0432\u0430 \u043e\u0431\u0440\u043e\u0431\u043d\u0438\u043a\u0438 \u043e\u0434\u043d\u043e\u0447\u0430\u0441\u043d\u043e \u0439 \u043e\u0442\u0440\u0438\u043c\u0430\u0432 \u0440\u0456\u0432\u043d\u043e \u0434\u0435\u0441\u044f\u0442\u044c \u0431\u0430\u043b\u0456\u0432."}]}, {"title": "\u0410 \u044f\u043a\u0449\u043e \u043f\u0456\u0441\u043b\u044f \u0437\u0430\u043f\u0438\u0441\u0443 \u0441\u0442\u0430\u0432\u0441\u044f \u0437\u0431\u0456\u0439?", "source": "bonus.py  \u00b7  35\u201339", "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)", "beats": [{"target": "db.add", "say": "\u042f\u043a\u0431\u0438 \u043c\u0438 \u0437\u0431\u0435\u0440\u0435\u0433\u043b\u0438 \u043d\u043e\u043c\u0435\u0440 \u043e\u043a\u0440\u0435\u043c\u043e, \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u0443 \u0441\u043f\u0440\u043e\u0431\u0443 \u0431\u0443\u043b\u043e \u0431 \u0437\u0430\u0431\u043b\u043e\u043a\u043e\u0432\u0430\u043d\u043e. \u041a\u043b\u0456\u0454\u043d\u0442 \u0437\u0430\u043b\u0438\u0448\u0438\u0432\u0441\u044f \u0431 \u0431\u0435\u0437 \u0431\u0430\u043b\u0456\u0432."}, {"target": "db.transaction()", "say": "\u0422\u043e\u043c\u0443 \u044f \u043e\u0431\u2019\u0454\u0434\u043d\u0430\u0432 \u043e\u0431\u0438\u0434\u0432\u0430 \u0437\u0430\u043f\u0438\u0441\u0438 \u0432 \u043e\u0434\u043d\u0443 \u0442\u0440\u0430\u043d\u0437\u0430\u043a\u0446\u0456\u044e. \u042f\u043a\u0449\u043e \u0434\u0440\u0443\u0433\u0438\u0439 \u043d\u0435 \u0432\u0434\u0430\u0441\u0442\u044c\u0441\u044f, \u0441\u043a\u0430\u0441\u0443\u0454\u0442\u044c\u0441\u044f \u0439 \u043f\u0435\u0440\u0448\u0438\u0439."}]}, {"title": "\u041e\u0434\u043d\u0430 \u043e\u043f\u043b\u0430\u0442\u0430. \u041e\u0434\u0438\u043d \u0431\u043e\u043d\u0443\u0441.", "tickets": ["B42", "+10", "\u0431\u0430\u043b\u0456\u0432"], "resolved": true, "beats": [{"target": "2", "say": "\u041f\u0435\u0440\u0435\u0432\u0456\u0440\u0438\u0432 \u0446\u0435 \u0432 \u0442\u0435\u0441\u0442\u0456. \u041f\u0456\u0434 \u0447\u0430\u0441 \u043d\u0430\u0440\u0430\u0445\u0443\u0432\u0430\u043d\u043d\u044f \u0432\u0438\u043a\u043b\u0438\u043a\u0430\u0432 \u043f\u043e\u043c\u0438\u043b\u043a\u0443, \u0430 \u043f\u043e\u0442\u0456\u043c \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0432 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0443."}, {"target": "1", "say": "\u0406 \u043e\u0441\u044c \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442. \u041d\u0430 \u0431\u0430\u043b\u0430\u043d\u0441\u0456 \u0440\u0456\u0432\u043d\u043e \u0434\u0435\u0441\u044f\u0442\u044c \u0431\u0430\u043b\u0456\u0432."}]}]}
+const data={"title": "Booking rewards", "lang": "en-US", "revision": "Demo  /  bonus.py  \u00b7  68e142d9", "evidence": "python3 examples/test_bonus.py -v \u00b7 4/4 passed \u00b7 SQLite", "scenes": [{"title": "One payment. Two rewards.", "tickets": ["B42", "+10", "points"], "resolved": false, "beats": [{"target": "1", "say": "I paid for one booking and got ten points."}, {"target": "2", "say": "Then I got ten more. See that ID? Both say B42."}]}, {"title": "Where did the extra points come from?", "source": "bonus.py  \u00b7  31\u201332", "code": "def before(db, event):\n    db.add(event.user, 10)", "beats": [{"target": "db.add", "say": "The payment service sent the same event twice. We added points both times."}]}, {"title": "Why use the event ID?", "source": "bonus.py  \u00b7  35\u201339", "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)", "beats": [{"target": "event.id", "say": "Here's what I changed. We now record the event ID before we add any points."}, {"target": "return", "say": "If we've already seen that ID, we stop here."}, {"target": "event.user", "say": "The same customer can still earn points on another booking. That payment gets a new ID."}]}, {"title": "What if both copies arrive at once?", "source": "bonus.py  \u00b7  22\u201323", "code": "            INSERT INTO seen VALUES (?)\n            ON CONFLICT(id) DO NOTHING", "beats": [{"target": "INSERT", "say": "I let the database decide who gets to write the ID. It has to be unique."}, {"target": "ON CONFLICT(id) DO NOTHING", "say": "The second insert does nothing. I ran two workers in parallel and got ten points total."}]}, {"title": "What if the points never land?", "source": "bonus.py  \u00b7  35\u201339", "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)", "beats": [{"target": "db.add", "say": "If we saved the ID and this line failed, we'd skip the retry. The customer would get nothing."}, {"target": "db.transaction()", "say": "So I put both writes in one transaction. If this fails, the database rolls back the ID too."}]}, {"title": "One payment. One reward.", "tickets": ["B42", "+10", "points"], "resolved": true, "beats": [{"target": "2", "say": "I forced the points update to fail, then sent the same event again."}, {"target": "1", "say": "The retry worked. Ten points, exactly once."}]}]}
 const $=id=>document.getElementById(id)
 const heading=document.querySelector('h1'), visual=$('visual'), cursor=$('pointer')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -160,9 +160,9 @@ let sound=true,serial=0,utterance=null
 const synth=window.speechSynthesis
 function localVoice(){
  if(!synth||!window.SpeechSynthesisUtterance)return null
- const lang=data.lang.split('-')[0]
- const options=synth.getVoices().filter(v=>v.localService&&v.lang.split(/[-_]/)[0]===lang)
- return options.find(v=>/enhanced|premium|покращ/i.test(v.name))||options[0]
+ const options=synth.getVoices().filter(v=>v.localService&&/^en([-_]|$)/i.test(v.lang))
+ const rank=v=>(v.lang.replace('_','-').toLowerCase()===data.lang.toLowerCase()?2:0)+Number(/enhanced|premium/i.test(v.name))
+ return options.sort((a,b)=>rank(b)-rank(a))[0]
 }
 function icon(path){
  return '<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>'
@@ -170,7 +170,7 @@ function icon(path){
 function audioUI(){
  const voiced=sound&&localVoice()
  $('sound').innerHTML=icon('<path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="'+(voiced?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9l6 6m0-6-6 6')+'"/>')
- $('sound').title=voiced?voiced.name:'Увімкнути озвучення'
+ $('sound').title=voiced?'Mute narration':'Enable narration'
  $('sound').setAttribute('aria-pressed',String(!!voiced))
 }
 function cancelVoice(){
@@ -180,7 +180,7 @@ function cancelVoice(){
 }
 function notice(){
  audioUI()
- const note=element('span','','Немає локального голосу для '+data.lang)
+ const note=element('span','','No local English voice available')
  note.id='status'
  $('sound').append(note)
  setTimeout(()=>note.remove(),3000)
@@ -268,7 +268,7 @@ function draw(){
 function controls(){
  document.querySelector('main').classList.toggle('paused',!active)
  $('play').innerHTML=icon(active?'<path d="M5 4h5v16H5zm9 0h5v16h-5z"/>':'<path d="M6 3L21 12 6 21Z"/>')
- $('play').setAttribute('aria-label',active?'Пауза':'Відтворити')
+ $('play').setAttribute('aria-label',active?'Pause':'Play')
 }
 function tick(now){
  if(!active)return
