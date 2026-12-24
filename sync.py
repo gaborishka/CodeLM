@@ -9,7 +9,7 @@ for subdir, hint in [
     ("gpt/explain", "Use a connected pull request or uploaded patch and return the HTML as a downloadable file."),
 ]:
     dest = root / subdir
-    for name in ["assets/player.html", "scripts/render.py", "scripts/narration.py", "agents/openai.yaml"]:
+    for name in ["assets/player.html", "scripts/render.py", "scripts/narration.py", "scripts/session.py", "agents/openai.yaml"]:
         shutil.copyfile(original/name, dest/name)
     text = (original/"SKILL.md").read_text(encoding="utf8")
     if subdir.startswith(".claude"):

@@ -33,7 +33,24 @@
           "target": "db.add",
           "say": "The payment service sent the same event twice, and we added points both times."
         }
-      ]
+      ],
+      "detail": {
+        "why": "The old handler had no memory of earlier events, so every delivery looked new.",
+        "panes": [
+          {
+            "label": "Now",
+            "source": "bonus.py  ·  35–39",
+            "code": "def award(db, event):\n    with db.transaction():\n        if not db.claim(event.id):\n            return\n        db.add(event.user, 10)",
+            "target": "db.claim(event.id)"
+          },
+          {
+            "label": "Test of the old behavior",
+            "source": "test_bonus.py  ·  24–27",
+            "code": "    def test_before(self):\n        before(self.db, payment)\n        before(self.db, payment)\n        self.assertEqual(self.total(), 20)",
+            "target": "20"
+          }
+        ]
+      }
     },
     {
       "title": "Why use the event ID?",
@@ -52,7 +69,24 @@
           "target": "event.user",
           "say": "Why not use the customer ID? Because the same person can make another booking."
         }
-      ]
+      ],
+      "detail": {
+        "why": "A customer ID would also block the second legitimate booking. The test pays for B42 twice and B43 once, and expects 20 points.",
+        "panes": [
+          {
+            "label": "Before",
+            "source": "bonus.py  ·  31–32",
+            "code": "def before(db, event):\n    db.add(event.user, 10)",
+            "target": "db.add"
+          },
+          {
+            "label": "Test",
+            "source": "test_bonus.py  ·  29–33",
+            "code": "    def test_same_user(self):\n        award(self.db, payment)\n        award(self.db, payment)\n        award(self.db, Event(\"B43\", \"Ivan\"))\n        self.assertEqual(self.total(), 20)",
+            "target": "Event(\"B43\", \"Ivan\")"
+          }
+        ]
+      }
     },
     {
       "title": "What if both copies arrive at once?",
@@ -67,7 +101,24 @@
           "target": "ON CONFLICT(id) DO NOTHING",
           "say": "Only the first insert succeeds. I ran two workers in parallel, and got ten points in total."
         }
-      ]
+      ],
+      "detail": {
+        "why": "Checking first and inserting later would leave a moment when both copies look new. One INSERT decides the winner, and rowcount tells us who won.",
+        "panes": [
+          {
+            "label": "The whole method",
+            "source": "bonus.py  ·  20–25",
+            "code": "    def claim(self, key):\n        sql = \"\"\"\n            INSERT INTO seen VALUES (?)\n            ON CONFLICT(id) DO NOTHING\n        \"\"\"\n        return self.conn.execute(sql, (key,)).rowcount == 1",
+            "target": "rowcount == 1"
+          },
+          {
+            "label": "Test with two workers",
+            "source": "test_bonus.py  ·  35–50",
+            "code": "    def test_parallel(self):\n        ready = Barrier(2, timeout=5)\n\n        def deliver():\n            db = Ledger(self.path)\n            try:\n                ready.wait()\n                award(db, payment)\n            finally:\n                db.conn.close()\n\n        with ThreadPoolExecutor(2) as pool:\n            jobs = [pool.submit(deliver) for _ in range(2)]\n            for job in jobs:\n                job.result()\n        self.assertEqual(self.total(), 10)",
+            "target": "ready.wait()"
+          }
+        ]
+      }
     },
     {
       "title": "What if the points never land?",
@@ -82,7 +133,24 @@
           "target": "db.transaction()",
           "say": "That's why both writes go in one transaction. If either one fails, we undo both."
         }
-      ]
+      ],
+      "detail": {
+        "why": "The test makes the points update raise an error. It does not kill the process.",
+        "panes": [
+          {
+            "label": "The transaction",
+            "source": "bonus.py  ·  14–18",
+            "code": "    @contextmanager\n    def transaction(self):\n        with self.conn:\n            self.conn.execute(\"BEGIN IMMEDIATE\")\n            yield",
+            "target": "BEGIN IMMEDIATE"
+          },
+          {
+            "label": "Test",
+            "source": "test_bonus.py  ·  52–57",
+            "code": "    def test_retry(self):\n        with patch.object(self.db, \"add\", side_effect=RuntimeError):\n            with self.assertRaises(RuntimeError):\n                award(self.db, payment)\n        award(self.db, payment)\n        self.assertEqual(self.total(), 10)",
+            "target": "side_effect=RuntimeError"
+          }
+        ]
+      }
     },
     {
       "title": "One payment. One reward.",
@@ -101,7 +169,43 @@
           "target": "1",
           "say": "The retry worked. Ten points, exactly once."
         }
-      ]
+      ],
+      "detail": {
+        "panes": [
+          {
+            "label": "The test I ran",
+            "source": "test_bonus.py  ·  52–57",
+            "code": "    def test_retry(self):\n        with patch.object(self.db, \"add\", side_effect=RuntimeError):\n            with self.assertRaises(RuntimeError):\n                award(self.db, payment)\n        award(self.db, payment)\n        self.assertEqual(self.total(), 10)",
+            "target": "side_effect=RuntimeError"
+          }
+        ]
+      }
+    }
+  ],
+  "checks": [
+    {
+      "kind": "assumption",
+      "ask": "Does the payment service reuse the same event ID when it sends an event again?",
+      "why": "I assumed it does. When I sent a repeat with a new ID, the customer got 20 points instead of 10.",
+      "source": "bonus.py  ·  37",
+      "code": "        if not db.claim(event.id):",
+      "target": "event.id"
+    },
+    {
+      "kind": "gap",
+      "ask": "Can an event paid before this release arrive again after it?",
+      "why": "The old handler never recorded event IDs. I ran the old handler and then the new one on B42, and got 20 points.",
+      "source": "bonus.py  ·  31–32",
+      "code": "def before(db, event):\n    db.add(event.user, 10)",
+      "target": "db.add"
+    },
+    {
+      "kind": "untested",
+      "ask": "Is a simulated error enough, or do you need a test that kills the process?",
+      "why": "I only tested an exception between the two writes. SQLite should roll back after a crash, but I did not run that case.",
+      "source": "bonus.py  ·  14–18",
+      "code": "    @contextmanager\n    def transaction(self):\n        with self.conn:\n            self.conn.execute(\"BEGIN IMMEDIATE\")\n            yield",
+      "target": "yield"
     }
   ]
 }

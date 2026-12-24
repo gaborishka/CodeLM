@@ -24,6 +24,8 @@ bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis
 """.split()
 DEFAULTS = {"kokoro": "am_michael", "system": "auto", "elevenlabs": ""}
 RATE = 24000
+SPEED = 1.2
+PAUSE = 0.22  # Longest silence kept inside a line, in seconds.
 
 
 def settings(provider=None, voice=None, speed=None, save=False):
@@ -49,7 +51,7 @@ def settings(provider=None, voice=None, speed=None, save=False):
         raise ValueError("Specify an ElevenLabs voice ID with --voice")
     if not voice or len(voice) > 160:
         raise ValueError("Provide a voice name or auto")
-    speed = profile.get("speed", 1.0) if speed is None else speed
+    speed = profile.get("speed", SPEED) if speed is None else speed
     if type(speed) not in (float, int) or not 0.7 <= speed <= 1.2:
         raise ValueError("Set speed between 0.7 and 1.2")
     result = dict(provider=provider, voice=voice, speed=speed)
@@ -93,6 +95,16 @@ def file_hash(path):
     return digest.hexdigest()
 
 
+def tighten(audio, voiced):
+    """Trim the ends and shorten long silences between phrases."""
+    import numpy as np
+    keep = int(PAUSE*RATE/2)
+    breaks = np.flatnonzero(np.diff(voiced) > 2*keep)
+    starts = [max(0, voiced[0]-720), *(voiced[breaks+1]-keep)]
+    ends = [*(voiced[breaks]+keep), voiced[-1]+1440]
+    return np.concatenate([audio[a:b] for a, b in zip(starts, ends)])
+
+
 def kokoro(profile):
     import numpy as np
     import onnxruntime as ort
@@ -123,7 +135,7 @@ def kokoro(profile):
         voiced = np.flatnonzero(abs(audio) > .003)
         if not voiced.size or not np.isfinite(audio).all():
             raise ValueError("Kokoro returned silent or invalid audio")
-        audio = audio[max(0, voiced[0]-1800):voiced[-1]+2700]
+        audio = tighten(audio, voiced)
         size = min(len(audio)//2, 180)
         audio[:size] *= np.linspace(0, 1, size)
         audio[-size:] *= np.linspace(1, 0, size)
@@ -199,9 +211,9 @@ def narration(story, profile):
             if text not in clips:
                 print(f"Recording cue {len(times)} with {provider}", file=sys.stderr)
                 clips[text] = synth(text)
-            audio.extend(bytes(4320*2))
+            audio.extend(bytes(1200*2))
             audio.extend(clips[text])
-            audio.extend(bytes(12000*2 if beat is scene["beats"][-1] else 5040*2))
+            audio.extend(bytes(6000*2 if beat is scene["beats"][-1] else 2400*2))
             times.append(len(audio)/(2*RATE))
     mime, encoded = encode(audio)
     return dict(provider=provider, times=times,

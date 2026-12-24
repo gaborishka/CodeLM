@@ -1,6 +1,7 @@
 """Compile an English CodeLM walkthrough or configure a narration profile."""
 import argparse
 import os
+import shutil
 import subprocess
 import venv
 import narration as speech
@@ -25,32 +26,112 @@ def sequence(obj, key):
     return items
 
 
+def excerpt(obj):
+    """Check a source excerpt and its optional highlighted substring."""
+    check(obj, "source code")
+    if "target" in obj:
+        check(obj, "target")
+        if "\n" in obj["target"] or obj["code"].count(obj["target"]) != 1:
+            raise ValueError(f"Expected one exact occurrence of {obj['target']!r}")
+
+
+def behavior(scene):
+    """Check a link or funnel scene and return the targets its beats may use."""
+    if "link" in scene:
+        link = scene["link"]
+        check(link, "result note")
+        if link["result"] not in ("match", "broken", "warning"):
+            raise ValueError("Choose match, broken or warning for a link")
+        for side in ("left", "right"):
+            check(link.get(side), "label name tag")
+            if any(len(link[side][key]) > 28 for key in ("label", "name", "tag")):
+                raise ValueError("Use up to 28 characters per link label")
+        if len(link["note"]) > 28:
+            raise ValueError("Use up to 28 characters in a link note")
+        if "swap" in link:
+            check(link, "swap")
+        if not any(b.get("target") == "link" for b in sequence(scene, "beats") if isinstance(b, dict)):
+            raise ValueError("Point one beat at the link to show its result")
+        return {"left", "right", "link"} | ({"swap"} if "swap" in link else set())
+    steps = sequence(scene, "funnel")
+    for step in steps:
+        check(step, "label")
+        if type(step.get("count")) is not int:
+            raise ValueError("Expected a whole number in each funnel step")
+    counts = [step["count"] for step in steps]
+    if not 2 <= len(counts) <= 4 or counts[0] > 200 or counts[-1] < 0 or any(a <= b for a, b in zip(counts, counts[1:])):
+        raise ValueError("Use 2-4 shrinking funnel steps, starting at 200 or fewer")
+    return {str(n + 1) for n in range(len(steps))}
+
+
+def check_detail(detail, targets=()):
+    if not isinstance(detail, dict):
+        raise ValueError("Expected a detail object")
+    if "why" in detail:
+        check(detail, "why")
+    for pane in sequence(detail, "panes"):
+        check(pane, "label")
+        if "from" in pane and pane["from"] not in targets:
+            raise ValueError("Set from to one of the scene's beat targets")
+        excerpt(pane)
+
+
+def check_scene(scene):
+    check(scene, "title")
+    if "detail" in scene:
+        check_detail(scene["detail"], [b.get("target") for b in scene["beats"]])
+    if sum(key in scene for key in ("tickets", "code", "link", "funnel")) != 1:
+        raise ValueError("Show exactly one visual per scene")
+    targets = None
+    if "link" in scene or "funnel" in scene:
+        targets = behavior(scene)
+    elif "tickets" in scene:
+        ticket = sequence(scene, "tickets")
+        if len(ticket) != 3 or not all(isinstance(x, str) and 0 < len(x) <= 8 for x in ticket):
+            raise ValueError("Expected three short ticket labels")
+    else:
+        check(scene, "code source")
+    for beat in sequence(scene, "beats"):
+        check(beat, "say target")
+        if "spoken" in beat:
+            check(beat, "spoken")
+        target = beat["target"]
+        if targets is not None:
+            if target not in targets:
+                raise ValueError(f"Unknown target {target!r} in this scene")
+        elif "tickets" in scene:
+            if target not in ("1", "2"):
+                raise ValueError("Invalid ticket")
+        elif "\n" in target or scene["code"].count(target) != 1:
+            raise ValueError(f"Expected one exact occurrence of {target!r}")
+
+
 def validate(data):
     check(data, "title revision evidence lang")
     if not re.fullmatch(r"en(?:-[A-Z]{2})?", data["lang"]):
         raise ValueError("Choose an English locale, for example en-US")
     if re.search(r"[\u0400-\u052f]", json.dumps(data, ensure_ascii=False)):
         raise ValueError("Use English text and select a different verbatim source excerpt")
-    for scene in sequence(data, "scenes"):
-        check(scene, "title")
-        if "tickets" in scene:
-            ticket = sequence(scene, "tickets")
-            if len(ticket) != 3 or not all(isinstance(x, str) and 0 < len(x) <= 8 for x in ticket):
-                raise ValueError("Expected three short ticket labels")
-            if "code" in scene:
-                raise ValueError("Show one visual at a time")
-        else:
-            check(scene, "code source")
-        for beat in sequence(scene, "beats"):
-            check(beat, "say target")
-            if "spoken" in beat:
-                check(beat, "spoken")
-            target = beat["target"]
-            if "tickets" in scene:
-                if target not in ("1", "2"):
-                    raise ValueError("Invalid ticket")
-            elif "\n" in target or scene["code"].count(target) != 1:
-                raise ValueError(f"Expected one exact occurrence of {target!r}")
+    checks = data.get("checks")
+    if not isinstance(checks, list) or len(checks) > 3:
+        raise ValueError("Expected checks with up to three open points for the reviewer")
+    for item in checks:
+        check(item, "kind ask why")
+        excerpt(item)
+        if item["kind"] not in ("assumption", "gap", "untested"):
+            raise ValueError("Choose assumption, gap or untested for each check")
+        if "url" in item:
+            check(item, "url")
+            if not item["url"].startswith("https://"):
+                raise ValueError("Use an https link in checks")
+    problems = []
+    for n, scene in enumerate(sequence(data, "scenes"), 1):
+        try:
+            check_scene(scene)
+        except ValueError as exc:
+            problems.append(f"Scene {n}: {exc}")
+    if problems:
+        raise ValueError("\n".join(problems))
 
 
 def assemble(data, track):
@@ -64,7 +145,12 @@ def assemble(data, track):
 def ensure_runtime():
     """Install only in a user-owned virtual environment, on first local render."""
     if not (3, 10) <= sys.version_info[:2] <= (3, 13):
-        raise ValueError("Use Python 3.10–3.13 for Kokoro, or pass --provider system")
+        # The system python3 is often too old, while a usable one is installed next to it.
+        for minor in (13, 12, 11, 10):
+            other = shutil.which(f"python3.{minor}")
+            if other:
+                os.execv(other, [other, "-B", str(Path(__file__).resolve()), *sys.argv[1:]])
+        raise ValueError("Install Python 3.10–3.13 for Kokoro, or pass --provider system")
     root = speech.HOME / "runtime" / ("kokoro-0.6.1-py%d.%d" % sys.version_info[:2])
     exe = root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     ready = root / ".ready"
@@ -98,7 +184,7 @@ def configure(args):
         try:
             profile = speech.settings(args.provider)
         except ValueError:
-            profile = dict(voice=speech.DEFAULTS[args.provider], speed=1.0)
+            profile = dict(voice=speech.DEFAULTS[args.provider], speed=speech.SPEED)
         args.voice = input(f"Voice [{profile['voice']}]: ").strip() or profile['voice']
         args.speed = float(input(f"Speed 0.7–1.2 [{profile['speed']}]: ").strip() or profile['speed'])
     profile = speech.settings(args.provider, args.voice, args.speed, save=True)

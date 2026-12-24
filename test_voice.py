@@ -27,7 +27,7 @@ class VoiceTests(TestCase):
         self.story = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
 
     def test_defaults_and_remembered_profiles(self):
-        self.assertEqual(narration.settings(),dict(provider='kokoro',voice='am_michael',speed=1))
+        self.assertEqual(narration.settings(),dict(provider='kokoro',voice='am_michael',speed=1.2))
         narration.settings('kokoro', 'Heart', .95, save=True)
         narration.settings('system', 'Samantha', 1.1, save=True)
         self.assertEqual(narration.settings('kokoro')['voice'],'af_heart')
