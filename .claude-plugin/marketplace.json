@@ -1,0 +1,5 @@
+{
+  "name": "codelm",
+  "owner": {"name": "CodeLM"},
+  "plugins": [{"name": "codelm", "source": "./", "description": "Narrated walkthroughs of pull requests and codebases, as an interactive page or a video"}]
+}

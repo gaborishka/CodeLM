@@ -1,4 +1,0 @@
-interface:
-  display_name: "CodeLM"
-  short_description: "Turn a PR into an interactive offline code walkthrough"
-  default_prompt: "Use $explain to turn this diff into a guided HTML review."

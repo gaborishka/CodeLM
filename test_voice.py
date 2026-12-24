@@ -9,6 +9,7 @@ import os
 import tempfile
 
 import codelm
+import evidence
 import narration
 import render
 
@@ -24,7 +25,8 @@ class VoiceTests(TestCase):
             change = patch.object(narration, name, value)
             change.start()
             self.addCleanup(change.stop)
-        self.story = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
+        source = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
+        self.story = render.compile_story(source, ROOT/'examples', evidence.Repo(ROOT))
 
     def test_defaults_and_remembered_profiles(self):
         self.assertEqual(narration.settings(),dict(provider='kokoro',voice='am_michael',speed=1.2))
@@ -77,7 +79,7 @@ class VoiceTests(TestCase):
         text=(ROOT/'demo.html').read_text(encoding='utf8')
         payload=json.loads(text.split('const data=',1)[1].splitlines()[0])
         track=payload.pop('narration')
-        self.assertEqual(payload,self.story)
+        self.assertEqual(payload,json.loads(json.dumps(self.story)))
         self.assertEqual(track['provider'],'kokoro')
         self.assertEqual(len(track['times']),13)
         self.assertTrue(all(t1<t2 for t1,t2 in zip(track['times'],track['times'][1:])))

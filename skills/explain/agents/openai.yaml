@@ -1,0 +1,4 @@
+interface:
+  display_name: "CodeLM"
+  short_description: "Turn a PR or a codebase into a narrated page or video"
+  default_prompt: "Use $explain to walk me through this change."

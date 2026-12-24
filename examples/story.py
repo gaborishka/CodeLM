@@ -1,12 +1,10 @@
-"""Create the demonstration using exact excerpts from the tested example."""
+"""Create the demonstration. Excerpts are line numbers in the tested example."""
 from pathlib import Path
 import json
 from hashlib import sha256
 
 root = Path(__file__).parent
 src = root.joinpath("bonus.py").read_bytes()
-lines = src.decode().splitlines()
-tests = root.joinpath("test_bonus.py").read_text().splitlines()
 scenes = []
 
 
@@ -14,16 +12,17 @@ def step(target, say):
     return dict(target=target, say=say)
 
 
+def lines(a, b, file="bonus.py"):
+    """Point at the file. The renderer copies the code."""
+    return f"examples/{file}:{a}-{b}" if b > a else f"examples/{file}:{a}"
+
+
 def code(title, a, b, *beats):
-    scenes.append(dict(title=title, source=f"bonus.py  ·  {a}–{b}",
-                       code="\n".join(lines[a-1:b]), beats=beats))
+    scenes.append(dict(title=title, at=lines(a, b), beats=beats))
 
 
 def part(a, b, target, file="bonus.py", **fields):
-    source = lines if file == "bonus.py" else tests
-    span = f"{a}–{b}" if b > a else str(a)
-    return dict(fields, source=f"{file}  ·  {span}",
-                code="\n".join(source[a-1:b]), target=target)
+    return dict(fields, at=lines(a, b, file), target=target)
 
 
 def detail(*panes, why=None):

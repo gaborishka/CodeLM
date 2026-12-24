@@ -5,6 +5,7 @@ from unittest import TestCase, main
 import json
 
 import codelm
+import evidence
 import render
 
 ROOT = Path(__file__).parent
@@ -12,7 +13,8 @@ ROOT = Path(__file__).parent
 
 class StoryTests(TestCase):
     def setUp(self):
-        self.story = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
+        self.source = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
+        self.story = render.compile_story(self.source, ROOT/'examples', evidence.Repo(ROOT))
 
     def rejected(self, change):
         story = deepcopy(self.story)
@@ -63,15 +65,24 @@ class StoryTests(TestCase):
         self.rejected(lambda s: s['scenes'][1]['detail'].update(panes=[]))
         self.rejected(lambda s: s['scenes'][1]['detail']['panes'][0].pop('source'))
 
-    def test_excerpts_match_the_files(self):
-        items = self.story['checks'] + [p for s in self.story['scenes']
-                                       for p in s.get('detail', {}).get('panes', [])]
-        for item in items:
-            name, lines = item['source'].split('  ·  ')
-            span = [int(x) for x in lines.split('–')]
-            first, last = span[0], span[-1]
-            source = (ROOT/'examples'/name).read_text(encoding='utf8').splitlines()
-            self.assertEqual(item['code'], '\n'.join(source[first-1:last]))
+    def test_stories_with_typed_code_still_work(self):
+        story = dict(title='Old', lang='en-US', revision='a → b', evidence='Not run', checks=[], scenes=[
+            dict(title='Line', source='a.py · 1', code='x = 1', beats=[dict(target='x', say='One.')])])
+        data = render.compile_story(story, ROOT, None)
+        render.validate(data)
+        self.assertFalse(data['system'])
+
+    def test_only_the_author_must_write_english(self):
+        scene = self.story['scenes'][1]
+        scene.update(code=scene['code']+'  # Готово')
+        render.validate(self.story)
+        self.rejected(lambda s: s['scenes'][1]['beats'][0].update(say='Готово.'))
+
+    def test_typed_secrets_are_refused(self):
+        key = 'AKIA' + 'A'*16
+        with self.assertRaisesRegex(ValueError, 'looks like an AWS key') as caught:
+            render.excerpt(dict(source='a.py · 1', code=f'key = "{key}"'))
+        self.assertNotIn(key, str(caught.exception))
 
 
 if __name__ == '__main__':
