@@ -12,6 +12,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 
 MARKER = "@@codelm "
 SETTINGS = (".exe", ".ini", ".cfg", ".toml", ".json", ".yml", ".yaml", ".env", ".txt", ".lock", ".xml")
@@ -27,6 +28,8 @@ SECRETS = [
     ("a GitLab token", r"\bglpat-[\w-]{20,}"),
     ("a Google key", r"\bAIza[0-9A-Za-z_-]{35}\b"),
     ("a signed token", r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}"),
+    ("an address with a password", r"\b[a-z][a-z0-9+]*://[^\s/:@\"']*:(?!(?i:pass|password|postgres|root|secret|test|user|guest|admin|example)@|\$|\d{1,5}@)"
+     r"[^\s/@:{}<>*\"']{4,}@(?!localhost|127\.|0\.0\.0\.0|[\w.-]*example\.)\w[\w.-]*"),
 ]
 
 
@@ -72,7 +75,8 @@ class Repo:
             right = right.strip(".")
             for name in filter(None, (left, right)):
                 if name.startswith("-") or git(self.root, "rev-parse", "--verify", name + "^{commit}", check=False) is None:
-                    raise ValueError(f"compare: there is no branch or commit named {name}")
+                    remote = git(self.root, "rev-parse", "--verify", f"origin/{name}^{{commit}}", check=False) and not name.startswith("-")
+                    raise ValueError(f"compare: there is no branch or commit named {name}" + (f". Use origin/{name}" if remote else ""))
             if right:
                 self.head = git(self.root, "rev-parse", right + "^{commit}").strip()
             merge = git(self.root, "merge-base", left, self.head or "HEAD", check=False)
@@ -81,8 +85,8 @@ class Repo:
             self.base = merge.strip()
         commit = git(self.root, "rev-parse", "HEAD", check=False)
         self.commit = self.head or (commit.strip() if commit else None)
-        self._files = None
-        self._texts = {}
+        self._files = self._web = None
+        self._texts, self._sent = {}, {}
 
     @property
     def files(self):
@@ -151,8 +155,27 @@ class Repo:
         if isinstance(target, str) and "\n" not in target:
             count = quoted["code"].count(target)
             if count != 1:
-                raise ValueError(explain_count(target, item["at"], quoted["code"]))
+                found = AT.fullmatch(item["at"])
+                near = [n for n, line in enumerate(self.read(found[2], bool(found[1])).split("\n"), 1) if target in line] if not count else []
+                raise ValueError(explain_count(target, item["at"], quoted["code"]) + (f". It is on line {span(near[0], near[0])}" if near else ""))
         return {**item, **quoted}
+
+    def link(self, at):
+        """The address of the quoted lines on GitHub or GitLab, once the commit is there and the file has no local edits."""
+        if self._web is None:
+            url = (git(self.root, "remote", "get-url", "origin", check=False) or "").strip()
+            found = re.fullmatch(r"(?:https://(?:[^@/]+@)?|git@|ssh://git@)(github\.com|gitlab\.com)(?::\d+(?=/))?[:/]([\w./-]+?)(?:\.git)?/?", url)
+            self._web = found and f"https://{found[1]}/{found[2]}" or ""
+            self._local = self.dirty() if self._web else {}
+        found = AT.fullmatch(at)
+        commit = self.base if found[1] else self.commit
+        path = found[2] if found[1] else self.real(found[2])
+        if not self._web or not commit or not found[1] and path in self._local:
+            return None
+        if commit not in self._sent:
+            self._sent[commit] = bool((git(self.root, "branch", "-r", "--contains", commit, "--list", "origin/*", check=False) or "").strip())
+        middle = "/-/blob/" if "gitlab" in self._web else "/blob/"
+        return self._sent[commit] and f"{self._web}{middle}{commit}/{quote(path)}#L{found[3]}" + (f"-{'' if 'gitlab' in self._web else 'L'}{found[4]}" if found[4] else "") or None
 
     def changed(self):
         """Paths this change touches, including new files that are not committed yet."""
@@ -253,7 +276,7 @@ def capture(out, command, probe=None, repo=None):
     if probe is None:
         probe = next(filter(is_script, command), None)
     source = Path(probe).read_text(encoding="utf8", errors="replace") if probe else None
-    before = repo.dirty()
+    before, shots = repo.dirty(), images(out.resolve().parent)
     # A file instead of a pipe, so a server that the probe leaves behind cannot hold this command open.
     with tempfile.TemporaryFile() as printed:
         code = subprocess.run(command, stdout=printed).returncode
@@ -277,6 +300,11 @@ def capture(out, command, probe=None, repo=None):
         print("Note: files in the repository changed during the run", file=sys.stderr)
     # The versions from before the run, so that an edit made meanwhile also counts as a change.
     record = dict(command=tidy(shlex.join(command), repo), exit=0, commit=repo.commit, dirty=before, after=after, states=states)
+    # A screenshot that the run itself wrote is as much a captured value as a printed line.
+    made = {name: hashlib.sha256((out.resolve().parent/name).read_bytes()).hexdigest()
+            for name, state in images(out.resolve().parent).items() if shots.get(name) != state}
+    if made:
+        record["images"] = made
     if probe:
         record["probe"] = dict(name=Path(probe).name, text=tidy(source, repo))
         refuse_secrets(Path(probe).name, record["probe"]["text"])
@@ -285,6 +313,11 @@ def capture(out, command, probe=None, repo=None):
         refuse_secrets(f"State {name}", body)
     out.write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     return record
+
+
+def images(folder):
+    """The screenshots beside a story, and when each was written."""
+    return {p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in folder.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg") and p.is_file()}
 
 
 def is_run(path):
@@ -296,7 +329,7 @@ def is_run(path):
 
 
 def valid_run(run):
-    kinds = dict(states=dict, dirty=dict, after=(dict, type(None)), command=str, commit=(str, type(None)), probe=(dict, type(None)))
+    kinds = dict(states=dict, dirty=dict, after=(dict, type(None)), command=str, commit=(str, type(None)), probe=(dict, type(None)), images=(dict, type(None)))
     return (isinstance(run, dict) and {"states", "dirty", "command", "commit"} <= set(run)
             and all(isinstance(run.get(key), kind) for key, kind in kinds.items())
             and all(isinstance(x, str) for x in run["states"].values())

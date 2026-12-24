@@ -1,0 +1,476 @@
+{
+ "title": "Why one payment gave points twice",
+ "omits": "How the payment service sends events, two deliveries at the same moment, and services that keep IDs and points in two databases.",
+ "evidence": "python3 examples/test_bonus.py: 4 passed. In the crash scenes the probe ends the process between the two writes. For the scene without a transaction it also turns the transaction off.",
+ "checks": [
+  {
+   "kind": "assumption",
+   "ask": "Is it safe to assume that a retry keeps the same event ID?",
+   "why": "The fix compares only this ID. A retry under a new ID adds the points again, as the page shows.",
+   "at": "examples/bonus.py:37",
+   "target": "event.id"
+  },
+  {
+   "kind": "gap",
+   "ask": "Is it fine that a payment from just before the release can still count twice?",
+   "why": "The old code saves no IDs, so the fixed code cannot recognize such a payment. The probe ran one after the other and got 20 points.",
+   "at": "examples/bonus.py:31-32",
+   "target": "db.add"
+  },
+  {
+   "kind": "gap",
+   "ask": "Is it fine that balances that already doubled stay as they are?",
+   "why": "The fix only guards new points. It does not look at old rows.",
+   "at": "examples/bonus.py:39",
+   "target": "db.add"
+  }
+ ],
+ "scenes": [
+  {
+   "title": "One payment, points added twice",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "Deliveries",
+      "Old code"
+     ],
+     [
+      "Seen IDs",
+      "Points table"
+     ],
+     "Balance"
+    ],
+    "groups": {
+     "Balance": "number"
+    },
+    "wires": [
+     "Deliveries > Old code",
+     "Old code > Points table",
+     "Points table > Balance"
+    ]
+   },
+   "beats": [
+    {
+     "say": "A customer pays once. The shop hears about it as event B42 and adds ten points.",
+     "do": [
+      {
+       "state": "old start"
+      },
+      {
+       "on": "adds",
+       "state": "old done 1"
+      }
+     ]
+    },
+    {
+     "say": "Then the same event arrives again, as a retry.",
+     "target": "delivery 2",
+     "do": {
+      "on": "same event",
+      "state": "old again"
+     }
+    },
+    {
+     "say": "The old code does not look at the ID, so it adds ten more. One payment now gives twenty.",
+     "target": "points",
+     "do": {
+      "on": "ten more",
+      "state": "old done 2"
+     }
+    }
+   ],
+   "detail": {
+    "why": "The old code adds points for every call. It never reads the event ID.",
+    "panes": [
+     {
+      "label": "Old code",
+      "at": "examples/bonus.py:31-32",
+      "target": "db.add(event.user, 10)"
+     },
+     {
+      "label": "Test of the old behavior",
+      "at": "examples/test_bonus.py:24-27",
+      "target": "20"
+     }
+    ]
+   }
+  },
+  {
+   "title": "The fixed code, same two deliveries",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "Deliveries",
+      "Fixed code"
+     ],
+     [
+      "Seen IDs",
+      "Points table"
+     ],
+     "Balance"
+    ],
+    "groups": {
+     "Balance": "number"
+    },
+    "wires": [
+     "Deliveries > Fixed code",
+     "Fixed code > Points table",
+     "Fixed code > Seen IDs",
+     "Points table > Balance"
+    ]
+   },
+   "beats": [
+    {
+     "say": "The fixed code first writes down the ID, and only then adds the points.",
+     "do": [
+      {
+       "state": "fix start"
+      },
+      {
+       "on": "writes",
+       "state": "fix claim 1"
+      },
+      {
+       "on": "adds",
+       "state": "fix done 1"
+      }
+     ]
+    },
+    {
+     "say": "The retry brings an ID that is already in the table, so it adds nothing. Ten stays ten.",
+     "target": "seen B42",
+     "do": [
+      {
+       "state": "fix again"
+      },
+      {
+       "on": "already",
+       "state": "fix claim 2"
+      },
+      {
+       "on": "nothing",
+       "state": "fix done 2"
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "The database accepts each ID once. A second insert changes no row, and that is how the code knows it is a repeat.",
+    "panes": [
+     {
+      "label": "How an ID is claimed",
+      "at": "examples/bonus.py:20-25",
+      "target": "ON CONFLICT(id) DO NOTHING"
+     },
+     {
+      "label": "The table of seen IDs",
+      "at": "examples/bonus.py:8-13",
+      "target": "PRIMARY KEY"
+     }
+    ]
+   }
+  },
+  {
+   "title": "What changed in the code",
+   "board": {
+    "columns": [
+     "Code"
+    ],
+    "items": {
+     "card": {
+      "in": "Code",
+      "at": "examples/bonus.py:31-32"
+     }
+    }
+   },
+   "beats": [
+    {
+     "target": "db.add(event.user, 10)",
+     "say": "The old code does one thing: it adds the points."
+    },
+    {
+     "target": "return",
+     "say": "The fix first asks if the ID is new. A repeat leaves here, before any points.",
+     "do": {
+      "on": "The fix",
+      "card": {
+       "at": "examples/bonus.py:35-39"
+      }
+     }
+    },
+    {
+     "target": "with db.transaction():",
+     "say": "Both writes sit inside one transaction: the database saves both of them, or neither."
+    }
+   ],
+   "detail": {
+    "why": "This is a small example, so one file keeps the old and the fixed function. The transaction undoes its writes if anything fails inside.",
+    "panes": [
+     {
+      "label": "The transaction",
+      "at": "examples/bonus.py:14-18",
+      "target": "BEGIN IMMEDIATE"
+     }
+    ]
+   }
+  },
+  {
+   "title": "What if it crashed without a transaction?",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "Deliveries",
+      "No transaction"
+     ],
+     [
+      "Seen IDs",
+      "Points table"
+     ],
+     "Balance"
+    ],
+    "groups": {
+     "Balance": "number"
+    },
+    "wires": [
+     "Deliveries > No transaction",
+     "No transaction > Points table",
+     "No transaction > Seen IDs",
+     "Points table > Balance"
+    ]
+   },
+   "beats": [
+    {
+     "say": "Take the transaction away, and let the program die right after it saves the ID.",
+     "do": [
+      {
+       "state": "bare start"
+      },
+      {
+       "on": "die",
+       "state": "bare claimed"
+      },
+      {
+       "on": "saves",
+       "state": "bare crashed"
+      }
+     ]
+    },
+    {
+     "say": "The retry looks like a repeat, so it is turned away. The customer paid and has no points.",
+     "target": "points",
+     "do": [
+      {
+       "state": "bare again"
+      },
+      {
+       "on": "turned away",
+       "state": "bare retried"
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "This is not code from the project. The probe runs the real award() with its transaction turned off.",
+    "panes": [
+     {
+      "label": "The two writes",
+      "at": "examples/bonus.py:37-39",
+      "target": "db.add(event.user, 10)"
+     }
+    ]
+   }
+  },
+  {
+   "title": "The same crash in the fixed code",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "Deliveries",
+      "Fixed code"
+     ],
+     [
+      "Seen IDs",
+      "Points table"
+     ],
+     "Balance"
+    ],
+    "groups": {
+     "Balance": "number"
+    },
+    "wires": [
+     "Deliveries > Fixed code",
+     "Fixed code > Points table",
+     "Fixed code > Seen IDs",
+     "Points table > Balance"
+    ]
+   },
+   "beats": [
+    {
+     "say": "The fixed code writes the ID too, but nothing is final until the transaction ends.",
+     "target": "seen B42",
+     "do": [
+      {
+       "state": "real start"
+      },
+      {
+       "on": "writes",
+       "state": "real claimed"
+      }
+     ]
+    },
+    {
+     "say": "So the same crash undoes the ID. Nothing half done is left behind.",
+     "target": "Seen IDs",
+     "do": [
+      {
+       "on": "undoes",
+       "state": "real crashed"
+      }
+     ]
+    },
+    {
+     "say": "Now the retry counts as new, and the customer gets ten points, once.",
+     "target": "points",
+     "do": [
+      {
+       "state": "real again"
+      },
+      {
+       "on": "ten points",
+       "state": "real retried"
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "The test raises an error between the two writes. The probe goes further and ends the whole process there.",
+    "panes": [
+     {
+      "label": "Test of a failed first try",
+      "at": "examples/test_bonus.py:52-57",
+      "target": "side_effect=RuntimeError"
+     }
+    ]
+   }
+  },
+  {
+   "title": "Still open: a retry with a new ID",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "Deliveries",
+      "Fixed code"
+     ],
+     [
+      "Seen IDs",
+      "Points table"
+     ],
+     "Balance"
+    ],
+    "groups": {
+     "Balance": "number"
+    },
+    "wires": [
+     "Deliveries > Fixed code",
+     "Fixed code > Points table",
+     "Fixed code > Seen IDs",
+     "Points table > Balance"
+    ]
+   },
+   "beats": [
+    {
+     "say": "One gap stays. If the retry came under a new ID, the shop would add the points twice again.",
+     "target": "points",
+     "do": [
+      {
+       "state": "new done 1"
+      },
+      {
+       "on": "retry",
+       "state": "new again"
+      },
+      {
+       "on": "new ID",
+       "state": "new done 2"
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "The code sees two different IDs, so it cannot know that this is one payment.",
+    "panes": [
+     {
+      "label": "The only thing it compares",
+      "at": "examples/bonus.py:37-38",
+      "target": "event.id"
+     }
+    ]
+   }
+  },
+  {
+   "title": "Still open: a payment from before the release",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "Deliveries"
+     ],
+     [
+      "Old code",
+      "Fixed code"
+     ],
+     [
+      "Seen IDs",
+      "Points table"
+     ],
+     "Balance"
+    ],
+    "groups": {
+     "Balance": "number"
+    },
+    "wires": [
+     "Deliveries > Old code",
+     "Deliveries > Fixed code",
+     "Old code > Points table",
+     "Fixed code > Points table",
+     "Fixed code > Seen IDs",
+     "Points table > Balance"
+    ]
+   },
+   "beats": [
+    {
+     "say": "The old code saved no IDs. If it handled a payment just before the release, a retry after it still counts twice.",
+     "target": "points",
+     "do": [
+      {
+       "state": "late done 1"
+      },
+      {
+       "on": "a retry",
+       "state": "late again"
+      },
+      {
+       "on": "after it",
+       "state": "late done 2"
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "The probe ran the old function and then the fixed one with the same event, on one database.",
+    "panes": [
+     {
+      "label": "What the old code does",
+      "at": "examples/bonus.py:31-32",
+      "target": "db.add(event.user, 10)"
+     }
+    ]
+   }
+  }
+ ]
+}

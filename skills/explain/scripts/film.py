@@ -165,14 +165,20 @@ def chosen(scenes, spans):
     return spans[first-1][0], spans[last-1][1]
 
 
-def export(page, out, scenes=None):
+def earlier(out):
+    """Only a real film or picture may be written over."""
+    head = out.open("rb").read(12) if out.is_file() else b""
+    return head[4:8] == b"ftyp" if out.suffix.lower() == ".mp4" else head[:4] == b"\x89PNG"
+
+
+def export(page, out, scenes=None, replace=False):
     page, out = Path(page), Path(out)
     if not page.is_file():
         raise ValueError(f"There is no page {page}")
     if out.suffix.lower() not in (".mp4", ".png"):
         raise ValueError("Name the result film.mp4, or sheet.png for a contact sheet")
-    if out.exists() or out.is_symlink():
-        raise ValueError("Choose a new output filename")
+    if out.is_symlink() or out.exists() and not (replace and earlier(out)):
+        raise ValueError(f"Choose a new output filename. {out} exists" + ("" if replace else ", and --replace writes over a film or a sheet"))
     if not out.resolve().parent.is_dir():
         raise ValueError("Output folder does not exist")
     ffmpeg, exe = tool(), browser()

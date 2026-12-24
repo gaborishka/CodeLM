@@ -10,7 +10,7 @@ HOLD = 3.2          # Seconds a stage stays at least, so the change can be seen.
 FULL = 200          # Lines kept behind a click.
 LABELS = ("Full value", "How it was made", "How it was captured")
 MOST = 20000        # Characters kept there.
-STAGE = {"name", "does", "at", "say", "spoken", "mark", "target", "follow", "state", "rows", "look", "text", "why"}
+STAGE = {"name", "does", "at", "say", "spoken", "mark", "target", "follow", "state", "rows", "look", "text", "why", "tone"}
 
 
 def columns(text):
@@ -121,6 +121,12 @@ def text_of(stage, key, most, optional=False):
     return value
 
 
+def origin_pane(run):
+    """The command and the script behind captured values."""
+    return dict(label=LABELS[2], source=f"exit 0 · {(run['commit'] or 'no commit')[:7]}",
+                code=clip("$ "+run["command"]+("\n\n"+run["probe"]["text"].rstrip() if run.get("probe") else "")))
+
+
 def one(stage, flow, run, before, repo):
     """Compile a single stage."""
     extra = set(stage)-STAGE
@@ -134,6 +140,8 @@ def one(stage, flow, run, before, repo):
     look = stage.get("look", "text")
     if look not in ("text", "tree"):
         raise ValueError("look is text or tree")
+    if stage.get("tone", "good") not in ("good", "bad"):
+        raise ValueError("tone is good or bad")
     if "text" in stage:
         if "state" in stage:
             raise ValueError("use either state, or text for a stage that was not run")
@@ -177,15 +185,14 @@ def one(stage, flow, run, before, repo):
         code["target"] = mark
     origin, fate = plan(before["rows"] if before else [], rows)
     seen = dict(name=name, does=does, source=code["source"], look=look, run="text" not in stage,
-                rows=rows, origin=origin, fate=fate, follow=follow, target=target)
+                rows=rows, origin=origin, fate=fate, follow=follow, target=target, tone=stage.get("tone"))
     panes = [code]
     if lines != rows:
         panes.append(dict(label=LABELS[0], source=f"{name} · {len(lines)} lines", code=clip("\n".join(lines))))
     if "text" in stage:
         panes.append(dict(label=LABELS[1], source="not run", code="This stage was not run.\nIts value was read from the code."))
     else:
-        panes.append(dict(label=LABELS[2], source=f"exit 0 · {(run['commit'] or 'no commit')[:7]}",
-                          code=clip("$ "+run["command"]+("\n\n"+run["probe"]["text"].rstrip() if run.get("probe") else ""))))
+        panes.append(origin_pane(run))
     detail = dict(panes=panes, **({"why": text_of(stage, "why", 300)} if "why" in stage else {}))
     beat = dict(target=target or follow, say=stage["say"], hold=HOLD, detail=detail)
     if "spoken" in stage:

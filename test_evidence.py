@@ -213,6 +213,37 @@ class EvidenceTests(TestCase):
             with self.assertRaisesRegex(ValueError, "looks like an API key"):
                 evidence.refuse_secrets("x", key)
 
+    def test_addresses_with_a_password(self):
+        for text in ("postgres://app:hunter22@db.acme.io/x", "redis://:s3cretpass@cache:6379", "amqp://app:pa$$word1@mq/v"):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, "an address with a password"):
+                evidence.refuse_secrets("x", text)
+        for text in ("postgres://postgres:postgres@db/x", "https://host:8443@x", "redis://:$PASS@cache", "postgres://app:${DB_PASS}@db/x", "http://a:longpass@localhost/", "https://example.com/a:b"):
+            with self.subTest(text):
+                evidence.refuse_secrets("x", text)
+
+    def test_links_need_the_commit_on_origin(self):
+        self.file.write_text("x = 1\n", encoding="utf8")
+        (self.root/"ln.py").symlink_to("shop.py")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "Links")
+        head = evidence.git(self.root, "rev-parse", "HEAD").strip()
+        for url in ("https://github.com/acme/shop.git", "git@github.com:acme/shop.git", "ssh://git@github.com:22/acme/shop", "https://user@github.com/acme/shop/"):
+            with self.subTest(url):
+                git(self.root, "remote", "add", "origin", url)
+                self.assertIsNone(self.repo().link("shop.py:1"))
+                git(self.root, "update-ref", "refs/remotes/fork/main", head)
+                self.assertIsNone(self.repo().link("shop.py:1"))        # Someone else's copy is not this address.
+                git(self.root, "update-ref", "refs/remotes/origin/main", head)
+                self.assertEqual(self.repo().link("shop.py:1"), f"https://github.com/acme/shop/blob/{head}/shop.py#L1")
+                self.assertEqual(self.repo().link("ln.py:1"), f"https://github.com/acme/shop/blob/{head}/shop.py#L1")
+                git(self.root, "update-ref", "-d", "refs/remotes/fork/main")
+                git(self.root, "remote", "remove", "origin")
+        with self.assertRaisesRegex(ValueError, "no branch or commit named other$"):
+            self.repo("other")
+        git(self.root, "update-ref", "refs/remotes/origin/other", head)
+        with self.assertRaisesRegex(ValueError, "Use origin/other"):
+            self.repo("other")
+
     def test_private_folders_are_replaced_whole(self):
         def tidy(text, root):
             return evidence.tidy(text, SimpleNamespace(root=Path(root)))
