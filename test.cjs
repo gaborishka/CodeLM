@@ -12,13 +12,14 @@ for(const _ of paces){
 }
 check(pace===startPace,'pace cycles')
 check($('sound').getBoundingClientRect().right<=innerWidth&&$('track').getBoundingClientRect().width>80,'controls fit')
-$('play').click()
-check(active,'play')
+check($('cover').textContent.includes(data.title)&&$('cover').scrollHeight<=innerHeight&&$('cover').scrollWidth<=innerWidth,'the cover says what this is')
+$('cover').click()
+check(active&&!$('cover'),'play')
 $('stage').click()
 check(!active,'pause')
 for(let n=0;n<beats.length;n++){
  const b=beats[n]
- seek(b.start+1)
+ seek(b.start+Math.min(1.5,b.duration-.05))
  check(current===n,'seek')
  check(target.getBoundingClientRect().width>0,'visible target')
  check($('chips').getBoundingClientRect().bottom<=document.querySelector('nav').getBoundingClientRect().top+1,'chips')
@@ -72,11 +73,11 @@ const fits=()=>{
 for(const scene of data.scenes.filter(s=>s.detail)){
  const own=beats.filter(b=>b.scene===scene)
  seek(own.at(-1).start+1);toggle()
- visual.querySelector('#codebox pre,.ticket,.end,.step,#recap li').click()
+ visual.querySelector('#codebox pre,.ticket,.zone,.end,.step,#recap li').click()
  check(layer==='detail'&&!active&&!inside.hidden,'inside pauses')
  for(let n=0;n<scene.detail.panes.length;n++){
   turn(n);fits()
-  check(inside.querySelector('.where').textContent===scene.detail.panes[n].source,'pane')
+  check(inside.querySelector('.where').firstChild.textContent===scene.detail.panes[n].source,'pane')
   check(inside.querySelectorAll('mark').length===(scene.detail.panes[n].target?1:0),'highlight')
  }
  [...inside.querySelectorAll('button')].at(-1).click()
@@ -105,13 +106,47 @@ for(const scene of data.scenes.filter(s=>s.flow)){
   check(parseFloat(getComputedStyle($('sheet')).fontSize)>=11.5,'readable stage '+(k+1))
   check($('sheet').classList.contains('read')===!scene.flow[k].run&&$('side').textContent.includes(scene.flow[k].run?'Captured from a run':'not run'),'evidence label')
   $('sheet').click()
-  check(layer==='detail'&&inside.querySelector('.where').textContent===scene.flow[k].source,'stage opens its own code')
+  check(layer==='detail'&&inside.querySelector('.where').firstChild.textContent===scene.flow[k].source,'stage opens its own code')
   for(let n=0;n<b.beat.detail.panes.length;n++){turn(n);fits()}
   check(where().stage===scene.flow[k].name,'agent sees the stage')
   while(layer)back()
  })
  $('rail').children[1].click();check(current===beats.indexOf(own[1])&&!active,'station')
  check($('rail').children[1].getAttribute('aria-current')==='step','current stage is announced')
+}
+// A board keeps everything on its paper, shows the last step of each sentence and looks the same in both directions.
+for(const scene of data.scenes.filter(s=>s.board)){
+ const own=beats.filter(b=>b.scene===scene)
+ const paint=()=>[...$('board').querySelectorAll('*')].filter(e=>getComputedStyle(e).visibility!=='hidden').map(e=>(e.getAttribute('style')||'').split('; ').map(x=>x.replace(/;$/,'')).sort().join()+'|'+(e.getAttribute('d')||'')).join('\n')+$('board').textContent
+ const moments=own.flatMap(b=>[0,.3,.7,1.1,1.6,2.1].filter(t=>t<b.duration).map(t=>b.start+t)),seen=moments.map(t=>{seek(t);return paint()})
+ for(let k=moments.length-1;k>=0;k--){seek(moments[k]);check(paint()===seen[k],'board rewinds '+k)}
+ own.forEach((b,k)=>{
+  seek(b.start+b.duration-.01)
+  const paper=$('board').getBoundingClientRect(),frame=scene.board.frames[b.beat.last]
+  const within=(r,name)=>check(r.left>=paper.left-2&&r.right<=paper.right+2&&r.top>=paper.top-2&&r.bottom<=paper.bottom+2,name+' fits in '+scene.title+' '+(k+1))
+  const lit=[...document.querySelectorAll('.it')].filter(x=>x.style.visibility!=='hidden').map(x=>x.dataset.id)
+  check(lit.sort().join()===frame.items.map(x=>x.id).sort().join(),'items of '+scene.title+' '+(k+1)+': '+lit)
+  document.querySelectorAll('.zone').forEach(x=>within(x.getBoundingClientRect(),x.dataset.id))
+  for(const x of document.querySelectorAll('.it')){
+   if(x.style.visibility==='hidden')continue
+   within(x.getBoundingClientRect(),x.dataset.id)
+   for(const skin of x.querySelectorAll('.skin'))if(skin.style.opacity!=='0')check(skin.scrollWidth<=x.clientWidth+2,'words of '+x.dataset.id+' fit in '+scene.title)
+  }
+  check(parseFloat(getComputedStyle($('board')).fontSize)>=8,'readable '+scene.title)
+  check($('proof').textContent.slice(2)===frame.proof&&frame.proof,'the origin is named')
+  check(!board.balls.some(x=>x.node.style.opacity>0),'messages have arrived')
+ })
+ own.forEach((b,k)=>{
+  seek(b.start+b.duration-.01)
+  // A click on a card opens the lines it shows now, and things of one group never lie on each other.
+  for(const x of scene.board.frames[b.beat.last].items.filter(x=>x.card!==undefined)){
+   document.querySelector('.it[data-id="'+x.id+'"]').click()
+   check(shown().panes[page].from===x.id&&(b.beat.detail||shown().panes[page].source===scene.board.cards[x.card].source),'a code card opens its code '+scene.title+' '+(k+1))
+   while(layer)back()
+  }
+  const all=[...document.querySelectorAll('.it')].filter(x=>x.style.visibility!=='hidden'&&!x.querySelector('path')).map(x=>[x.dataset.id,x.getBoundingClientRect()])
+  for(const [n,p] of all)for(const [m,q] of all)check(n>=m||p.right<=q.left+1||q.right<=p.left+1||p.bottom<=q.top+1||q.bottom<=p.top+1,n+' and '+m+' stay apart in '+scene.title)
+ })
 }
 for(const scene of data.scenes.filter(s=>s.recap)){
  seek(beats.find(b=>b.scene===scene).start+1)
@@ -126,6 +161,10 @@ for(const scene of data.scenes.filter(s=>s.recap)){
  check(shown().panes[page].label===scene.recap[2].name,'recap opens the stage')
  while(layer)back()
 }
+check($('spent').textContent===(data.usage?'made with '+short(data.usage.written+data.usage.read)+' tokens':'tokens not measured'),'token count')
+check($('spent').getBoundingClientRect().right<=innerWidth&&$('spent').getBoundingClientRect().width>20,'token count on screen')
+$('spent').click();check(layer==='cost'&&/token/i.test(inside.textContent),'cost');fits();while(layer)back()
+if(data.scenes.at(-1).resolved){seek(total-.01);check([...document.querySelectorAll('.slash')].map(x=>getComputedStyle(x).opacity).join()==='0,1','only the duplicate is crossed out')}
 if(!$('scope').hidden){$('scope').click();check(layer==='scope','scope');fits();while(layer)back()}
 // Seeking or pressing Play while inside returns to the scene.
 openDetail();seek(0);check(!layer&&current===0,'seek leaves')
@@ -145,7 +184,7 @@ if(data.checks.length>1){
  const [fine,wrong]=verdicts
  turn(0);press(fine[0]);check(page===1,'next question')
  press(wrong[0])
- while(layer)press('Skip')
+ while(layer)press('Not sure')
  check(where().answers.slice(0,2).join()===fine[1]+','+wrong[1],'answers')
  check(!document.querySelector('textarea'),'no second chat')
 }

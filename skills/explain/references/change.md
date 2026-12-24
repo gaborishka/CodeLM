@@ -11,8 +11,14 @@
    - The test that proves it, or the gap.
 5. For a large change, choose the one to three behaviors that would hurt most if wrong. Put the rest in `omits`. The renderer lists changed files that no scene quotes, and the page shows that count. A file quoted only in `checks` counts as not shown.
 
-Use a `flow` (see [system.md](system.md)) only when a value now travels a different way.
+For behavior over time, such as a race, a retry, a queue or a timeout, use a `board` (see [pictures.md](pictures.md)) of the old behavior and then the new one, in the same groups. Use a `flow` (see [system.md](system.md)) only when a value now travels a different way.
+
+**To run the old version,** unpack it beside the probe and never switch the viewer's branch: `mkdir WORK/old && git archive $(git merge-base main HEAD) | tar -x -C WORK/old`. One probe can import both copies and print a state for each. For a benchmark, measure both copies in the same run, take the fastest of several rounds because other programs only add time, and say on which machine and size.
+
+**To capture a race or a timeout,** do not hope for it. Hold each side at the moment that matters with an event or a barrier, let them go in the order you want to show, and write down what each one did. Put a time limit on every wait. Say in `evidence` that the order was arranged. Stop what the probe started by its own process id, never by name, because a name may match other programs of the user.
 
 Set `compare` to the base branch. For a checks entry, add an https `url` to those lines in the PR when one exists. Quote `evidence` as the command and its result.
+
+When the old and the new code stand side by side and there is no diff, leave out `compare`, follow this page all the same, and say in the story where both versions are.
 
 After a fix, make a new walkthrough of only what changed, one or two scenes long.

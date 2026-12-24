@@ -1,11 +1,16 @@
 """Validation of the code behind a scene and the closing checks."""
 from copy import deepcopy
 from pathlib import Path
-from unittest import TestCase, main
+from unittest import TestCase, main, mock
+import contextlib
+import io
 import json
+import os
+import tempfile
 
 import codelm
 import evidence
+import film
 import render
 
 ROOT = Path(__file__).parent
@@ -13,8 +18,8 @@ ROOT = Path(__file__).parent
 
 class StoryTests(TestCase):
     def setUp(self):
-        self.source = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
-        self.story = render.compile_story(self.source, ROOT/'examples', evidence.Repo(ROOT))
+        self.source = json.loads((ROOT/'test_story.json').read_text(encoding='utf8'))
+        self.story = render.compile_story(self.source, ROOT, evidence.Repo(ROOT))
 
     def rejected(self, change):
         story = deepcopy(self.story)
@@ -59,7 +64,7 @@ class StoryTests(TestCase):
         with self.assertRaises(ValueError) as caught:
             render.validate(story)
         self.assertIn('Scene 1: ', str(caught.exception))
-        self.assertIn("Scene 2: Set from", str(caught.exception))
+        self.assertIn("Scene 2: from of the pane", str(caught.exception))
 
     def compiled(self, change, repo=evidence.Repo(ROOT)):
         story = deepcopy(self.source)
@@ -127,6 +132,40 @@ class StoryTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'without quotes'):
             self.compiled(change('false'))
         self.compiled(change(False))
+
+    def test_spoken_numbers_are_understood(self):
+        self.assertEqual(list(render.spelled("Nine hundred of thirty-two million rows, one of them twenty and forty.")),
+                         [("nine hundred", 900), ("thirty-two million", 32000000), ("twenty", 20), ("forty", 40)])
+        self.assertTrue(render.near(32000000, "rows=31,739,222"))
+        self.assertFalse(render.near(900, "took 90 ms and 9000"))
+
+    def test_only_a_codelm_page_is_written_over(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder)/"page.html"
+            for text in ("<p>Mine</p>", "const data=[1]", "const data={bad", 'const data={"scenes": []}'):
+                page.write_text(text, encoding="utf8")
+                with self.subTest(text), self.assertRaisesRegex(ValueError, "not a CodeLM page"):
+                    render.page_data(page)
+            clip = Path(folder)/"film.mp4"
+            clip.write_bytes(b"\0\0\0\x20ftypisom")
+            self.assertTrue(film.earlier(clip))
+            clip.write_bytes(b"my own notes")
+            self.assertFalse(film.earlier(clip))
+
+    def test_a_page_made_again_without_a_log_says_that_its_count_is_older(self):
+        with tempfile.TemporaryDirectory() as temp:
+            story, page = Path(temp)/"story.json", Path(temp)/"page.html"
+            story.write_text(json.dumps(dict(title="Old", lang="en-US", revision="a → b", evidence="Not run", checks=[], scenes=[
+                dict(title="Line", source="a.py · 1", code="x = 1", beats=[dict(target="x", say="One.")])])), encoding="utf8")
+            with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
+                for name in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):
+                    os.environ.pop(name, None)
+                spent = dict(written=1, read=2, again=3)
+                with mock.patch.object(render.usage, "spent", return_value=spent):
+                    render.main([str(story), str(page), "--provider", "system"])
+                self.assertEqual(render.page_data(page)["usage"], spent)
+                render.main([str(story), str(page), "--provider", "system", "--replace"])
+            self.assertEqual(render.page_data(page)["usage"], dict(spent, carried=True))
 
     def test_details_need_code(self):
         self.rejected(lambda s: s['scenes'][1]['detail'].update(panes=[]))

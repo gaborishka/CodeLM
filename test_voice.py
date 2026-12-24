@@ -25,8 +25,8 @@ class VoiceTests(TestCase):
             change = patch.object(narration, name, value)
             change.start()
             self.addCleanup(change.stop)
-        source = json.loads((ROOT/'examples/bonus.json').read_text(encoding='utf8'))
-        self.story = render.compile_story(source, ROOT/'examples', evidence.Repo(ROOT))
+        source = json.loads((ROOT/'test_story.json').read_text(encoding='utf8'))
+        self.story = render.compile_story(source, ROOT, evidence.Repo(ROOT))
 
     def test_defaults_and_remembered_profiles(self):
         self.assertEqual(narration.settings(),dict(provider='kokoro',voice='am_michael',speed=1.2))
@@ -75,15 +75,23 @@ class VoiceTests(TestCase):
         for obj in [render.assemble(self.story,track),narration.CONFIG.read_text()]:
             self.assertNotIn('fake-test-secret',obj)
 
-    def test_demo(self):
-        text=(ROOT/'demo.html').read_text(encoding='utf8')
-        payload=json.loads(text.split('const data=',1)[1].splitlines()[0])
-        track=payload.pop('narration')
-        self.assertEqual(payload,json.loads(json.dumps(self.story)))
-        self.assertEqual(track['provider'],'kokoro')
-        self.assertEqual(len(track['times']),13)
-        self.assertTrue(all(t1<t2 for t1,t2 in zip(track['times'],track['times'][1:])))
-        self.assertEqual(render.assemble(self.story,track),text)
+    def test_finished_pages_match_their_stories(self):
+        """The published pages show what their stories, their runs and the code say today."""
+        for page, folder in ((ROOT/'demo.html', ROOT/'examples/double-credit'), (ROOT/'examples/how-it-works/page.html', ROOT/'examples/how-it-works')):
+            with self.subTest(page=page.name):
+                text = page.read_text(encoding='utf8')
+                payload = json.loads(text.split('const data=', 1)[1].splitlines()[0])
+                again = dict(payload)
+                track, spent = again.pop('narration'), again.pop('usage')
+                self.assertLess(spent['written']+spent['read'], 1_000_000)
+                self.assertEqual(track['provider'], 'kokoro')
+                self.assertTrue(all(a < b for a, b in zip(track['times'], track['times'][1:])))
+                self.assertEqual(render.assemble(dict(again, usage=spent), track), text)
+                source = json.loads((folder/'story.json').read_text(encoding='utf8'))
+                story = json.loads(json.dumps(render.compile_story(source, folder, evidence.Repo(ROOT))))
+                # The commit and the links to it depend on when the page was made.
+                plain = lambda x: {k: plain(v) for k, v in x.items() if k not in ('url', 'revision', 'scope')} if isinstance(x, dict) else [plain(v) for v in x] if isinstance(x, list) else x
+                self.assertEqual(plain(again), plain(story))
 
 
 if __name__=='__main__':

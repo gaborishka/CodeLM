@@ -13,9 +13,11 @@ import os
 import shutil
 import subprocess
 import venv
+import board
 import evidence
 import flow
 import narration as speech
+import usage
 import json
 import re
 import sys
@@ -53,11 +55,20 @@ def pointed(target, obj):
                          evidence.explain_count(target, obj.get("at", obj["source"]), obj["code"]))
 
 
+def known(obj, names, what):
+    extra = sorted(set(obj)-set(names.split())) if isinstance(obj, dict) else []
+    if extra:
+        raise ValueError(f"unknown field {extra[0]!r} in {what}. Use {names.replace(' ', ', ')}")
+
+
 def behavior(scene):
     """Check a link or funnel scene and return the targets its beats may use."""
     if "link" in scene:
         link = scene["link"]
         check(link, "result note")
+        known(link, "result note left right swap", "a link")
+        for side in ("left", "right"):
+            known(link.get(side), "label name tag", f"the {side} side of a link")
         if link["result"] not in ("match", "broken", "warning"):
             raise ValueError("Choose match, broken or warning for a link")
         for side in ("left", "right"):
@@ -74,6 +85,7 @@ def behavior(scene):
     steps = sequence(scene, "funnel")
     for step in steps:
         check(step, "label")
+        known(step, "label count", "a funnel step")
         if type(step.get("count")) is not int:
             raise ValueError("Expected a whole number in each funnel step")
     counts = [step["count"] for step in steps]
@@ -129,8 +141,8 @@ def load_run(name, folder):
 
 FIELDS = dict(
     story="title lang compare revision evidence omits system checks scenes",
-    scene="title at source code flow recap link funnel tickets resolved beats detail",
-    beat="target say spoken detail", detail="why panes", pane="label at source code target from",
+    scene="title at source code flow board recap link funnel tickets resolved beats detail",
+    beat="target say spoken do detail", detail="why panes", pane="label at source code target from",
     check="kind ask why at source code target url")
 
 
@@ -145,13 +157,15 @@ def shape(item, kind):
 
 def shapes(scene):
     shape(scene, "scene")
-    if "at" in scene and any(key in scene for key in ("flow", "recap", "link", "funnel", "tickets")):
+    if "at" in scene and any(key in scene for key in ("flow", "board", "recap", "link", "funnel", "tickets")):
         raise ValueError("show exactly one visual per scene. Put the code of this picture in detail")
     beats = scene.get("beats", [])
     if not isinstance(beats, list):
         raise ValueError("beats is a list")
     for beat in beats:
         shape(beat, "beat")
+        if "do" in beat and "board" not in scene:
+            raise ValueError("do belongs to the beats of a board")
     for detail in [x["detail"] for x in [scene, *beats] if "detail" in x]:
         shape(detail, "detail")
         for pane in sequence(detail, "panes"):
@@ -173,9 +187,16 @@ def compile_story(story, folder, repo, notes=None):
         shape(story, "story")
     except ValueError as exc:
         note("Story", exc)
+    def later(run):
+        """Files that changed since the run may have changed what it would print."""
+        found = [x for x in evidence.touched(run, repo) if (repo.root/x).resolve().parent != folder] if run and repo and notes is not None else []
+        text = f"{listed(found, 5)} changed after the capture. No picture quotes them. Capture again if the probe uses them"
+        if found and text not in notes:
+            notes.append(text)
+
     raw = story.get("scenes") if isinstance(story.get("scenes"), list) else []
     if sum("flow" in s for s in raw if isinstance(s, dict)) > 1:
-        note("Story", "use one flow. Show other paths with code scenes")
+        note("Story", "use one flow. Show other paths with a board")
     for n, scene in enumerate(raw, 1):
         try:
             shapes(scene)
@@ -184,10 +205,15 @@ def compile_story(story, folder, repo, notes=None):
                 run = load_run(name, folder) if name else None
                 scene = flow.compile_scene(scene, run, repo)
                 stations, command = scene, run and run["command"]
-                later = evidence.touched(run, repo) if run and notes is not None else []
-                later = [x for x in later if (repo.root/x).resolve().parent != folder]
-                if later:
-                    notes.append(f"{listed(later, 5)} changed after the capture. No stage quotes them. Capture again if the probe uses them")
+                later(run)
+            elif "board" in scene:
+                name = scene["board"].get("run") if isinstance(scene["board"], dict) else None
+                run = load_run(name, folder) if name else None
+                scene = dict(scene, beats=[dict(beat, detail=fill_detail(beat["detail"], repo)) if "detail" in beat else beat
+                                           for beat in scene.get("beats", [])])
+                scene = board.compile_scene(scene, folder, run, repo, fill_detail(scene["detail"], repo) if "detail" in scene else None)
+                command = command or run and run["command"]
+                later(run)
             elif scene.get("recap"):
                 if not stations:
                     if any("flow" in x for x in raw[:n-1] if isinstance(x, dict)):
@@ -241,6 +267,12 @@ def compile_story(story, folder, repo, notes=None):
         # Only what a scene shows counts. A closing question is not an explanation.
         cited = {evidence.path_of(item["at"]) for item in excerpts(dict(data, checks=[])) if "at" in item}
         data["scope"] = dict(total=len(changed), rest=[name for name in changed if name not in cited])
+    if repo and not failed:
+        for item in excerpts(data):
+            if "at" not in item and item.get("label") not in flow.LABELS:
+                item["typed"] = True        # The page says so too, because nothing compared this code with a file.
+            if "at" in item and "url" not in item and repo.link(item["at"]):
+                item["url"] = repo.link(item["at"])
     rest = data.get("scope", {}).get("rest", [])
     if (data["system"] or rest) and not story.get("omits"):
         note("Story", 'say in "omits" what this walkthrough leaves out' + (f". Not shown: {listed(rest)}" if rest else ""))
@@ -270,7 +302,7 @@ def own_words(value):
     """Text the author wrote, without quoted code or captured values."""
     if isinstance(value, dict):
         for key, item in value.items():
-            if key not in ("code", "source", "at", "target", "follow", "rows", "revision", "scope", "narration", "evidence", "name"):
+            if key not in ("code", "source", "at", "target", "follow", "rows", "url", "revision", "scope", "narration", "evidence", "name", "board"):
                 yield from own_words(item)
     elif isinstance(value, list):
         for item in value:
@@ -283,7 +315,7 @@ def refuse_secrets(value, where=""):
     """Look through all text of the page, and name the place in the words of the story."""
     for key, item in value.items() if isinstance(value, dict) else enumerate(value, 1) if isinstance(value, list) else []:
         refuse_secrets(item, f"{where} {key}".strip())
-    if isinstance(value, str):
+    if isinstance(value, str) and not value.startswith("data:image/"):
         evidence.refuse_secrets(where, value)
 
 
@@ -295,16 +327,16 @@ def check_detail(detail, targets=()):
     for pane in sequence(detail, "panes"):
         check(pane, "label")
         if "from" in pane and pane["from"] not in targets:
-            raise ValueError("Set from to one of the scene's beat targets")
+            raise ValueError(f"from of the pane {pane['label']!r} is a target of this scene: {listed([str(x) for x in targets])}")
         excerpt(pane)
 
 
 def check_scene(scene):
     check(scene, "title")
     if "detail" in scene:
-        check_detail(scene["detail"], [str(n+1) for n in range(9)] if "recap" in scene else
+        check_detail(scene["detail"], [str(n+1) for n in range(9)] if "recap" in scene else scene["board"]["places"] if "board" in scene else
                      [b.get("target") for b in sequence(scene, "beats")])
-    if sum(key in scene for key in ("tickets", "code", "link", "funnel", "flow", "recap")) != 1:
+    if sum(key in scene for key in ("tickets", "code", "link", "funnel", "flow", "board", "recap")) != 1:
         raise ValueError("Show exactly one visual per scene")
     targets = None
     if "link" in scene or "funnel" in scene:
@@ -313,6 +345,14 @@ def check_scene(scene):
         for beat in scene["beats"]:
             check(beat, "say target")
         return              # flow.py has already checked the stages against each other.
+    elif "board" in scene:
+        for beat in scene["beats"]:
+            check(beat, "say")
+            if "spoken" in beat:
+                check(beat, "spoken")
+            if "detail" in beat:
+                check_detail(beat["detail"], [beat["target"]])
+        return              # board.py has already checked every step.
     elif "recap" in scene:
         targets = {str(n+1) for n in range(len(scene["recap"]))}
     elif "tickets" in scene:
@@ -404,12 +444,19 @@ def review(data):
     """Print each sentence beside what the viewer can see, for a second reader."""
     for n, scene in enumerate(data["scenes"], 1):
         print(f"\n## Scene {n}: {scene['title']}")
+        known = set()
         for k, beat in enumerate(scene["beats"]):
             print(f"\n> {beat['say']}")
             if "flow" in scene:
                 stage = scene["flow"][k]
                 shown = "\n".join(stage["rows"])
                 print(f"  {stage['name']}: {stage['does']} ({'captured' if stage['run'] else 'NOT RUN'}, {stage['source']})")
+            elif "board" in scene:
+                # Every step in between is a picture too.
+                steps = list(dict.fromkeys([*(c["f"] for c in beat["cues"]), beat["last"]]))
+                shown = "\n".join(["\nthen\n".join("\n".join(board.lines(scene["board"], f)) for f in steps), *board.quoted(scene["board"], steps, known)])
+                sent = [f"{x['a']} > {x['b']}"+(f" ({x['label']})" if "label" in x else "")+(" LOST" if x.get("lost") else "") for c in beat["cues"] for x in c.get("send", [])]
+                print(f"  {scene['board']['frames'][beat['last']]['proof']}"+(f", sends {'; '.join(sent)}" if sent else ""))
             elif "recap" in scene:
                 stage = scene["recap"][int(beat["target"])-1]
                 shown = f"{stage['name']}: {stage['does']} ({stage['source']})"
@@ -419,7 +466,7 @@ def review(data):
             else:
                 shown = json.dumps(next(scene[x] for x in ("link", "funnel", "tickets") if x in scene), ensure_ascii=False)
                 print(f"  pointing at {beat['target']}")
-            if "flow" in scene or "recap" in scene or not k:
+            if any(x in scene for x in ("flow", "recap", "board")) or not k:
                 print("\n".join("  | "+row for row in shown.split("\n")))
         for item in [x["detail"] for x in [scene, *scene["beats"]] if "detail" in x and "recap" not in scene and "flow" not in scene]:
             if item.get("why"):
@@ -441,27 +488,63 @@ def review(data):
     print(f"\nAbout {clock(seconds)} in {len(data['scenes'])} scenes")
 
 
+NUMBERS = {word: n for n, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+TENS = {word: 10*n for n, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+
+
+SCALES = dict(hundred=100, thousand=1000, million=10**6, billion=10**9)
+
+
+def spelled(text):
+    """Numbers written as words. Small ones are counted on the picture, so they are left alone."""
+    for part in re.findall(r"(?:\b(?:" + "|".join([*NUMBERS, *TENS, *SCALES, "and"]) + r")\b[\s-]*)+", text.lower()):
+        for phrase in part.strip(" -").split(" and ") if not set(SCALES) & set(re.split(r"[\s-]+", part)) else [part]:
+            whole = group = 0
+            for word in re.split(r"[\s-]+", phrase.strip(" -")):
+                if word == "hundred":
+                    group = max(group, 1)*100
+                elif word in SCALES:
+                    whole, group = whole+max(group, 1)*SCALES[word], 0
+                else:
+                    group += NUMBERS.get(word, TENS.get(word, 0))
+            if whole+group > 4 and re.split(r"[\s-]+", phrase.strip())[0] not in SCALES:
+                yield re.sub(r"^and | and$", "", phrase.strip(" -")), whole+group
+
+
+def near(value, proof):
+    """A large number is rounded when it is spoken: thirty-two million for 31,739,222."""
+    return value >= 20 and any(abs(float(x.replace(",", ""))-value) <= .03*value for x in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", proof))
+
+
 def doubts(data, repo):
     """What is allowed, but deserves another look."""
     found = []
     for n, scene in enumerate(data["scenes"], 1):
         for k, beat in enumerate(scene["beats"]):
-            shown = scene["flow"][k]["rows"] if "flow" in scene else {x: y for x, y in scene.items() if x not in ("beats", "title")}
+            shown = scene["flow"][k]["rows"] if "flow" in scene else {x: y for x, y in scene.items() if x not in ("beats", "title", "board")}
+            if "board" in scene:
+                shown = ["\n".join(board.lines(scene["board"], c["f"])) for c in beat["cues"]]+board.lines(scene["board"], beat["last"])+[scene["board"]["cards"], beat["cues"]]
             proof = json.dumps([shown, beat.get("detail"), data["evidence"]], ensure_ascii=False)
-            loose = [x for x in re.findall(r"\d+(?:[.,]\d+)*", beat["say"]) if x not in proof]
+            loose = [x for x in re.findall(r"\d+(?:[.,]\d+)*", beat["say"]) if x not in proof and x.replace(",", "") not in proof]
+            loose += [x for x, value in spelled(beat["say"]) if str(value) not in proof and x not in proof.lower() and not near(value, proof)]
             if loose:
                 found.append(f"Scene {n}: {', '.join(loose)} is spoken but appears nowhere in the proof")
+            seconds = len(beat.get("spoken", beat["say"]).split())*.38/1.1+.4
+            if seconds > 6 and ("board" in scene and not beat["cues"] or "code" in scene):
+                found.append(f"Scene {n}: about {seconds:.0f} seconds on a still picture. Split the sentence" + (", or let a step in do happen on a word" if "board" in scene else ""))
             if len(beat["say"]) > 110:
                 found.append(f"Scene {n}: a caption has {len(beat['say'])} characters. Aim for 100")
         wide = max(map(len, evidence.dedent(scene["code"]))) if "code" in scene else 0
         if wide > WIDE:
             found.append(f"Scene {n}: a line of {wide} columns makes the code small. Point at narrower lines, best under 40 columns")
+        if "board" in scene and board.size(scene["board"]) < 13:
+            found.append(f"Scene {n}: the words on this board will be small. Shorten the longest labels, stack groups in one column, or split the scene")
         if "flow" in scene:
             probe = next((p["code"] for b in scene["beats"] for p in b["detail"]["panes"] if p["label"] == "How it was captured"), "")
             names = {Path(b["detail"]["panes"][0]["source"].split(" · ")[0]).stem for b in scene["beats"]}
             if probe and not any(name in probe for name in names):
                 found.append(f"Scene {n}: the probe names none of {', '.join(sorted(names))}. Does it call the project's own code?")
-    typed = sorted({x["source"] for x in excerpts(data) if "at" not in x and x.get("label") not in flow.LABELS})
+    typed = sorted({x["source"] for x in excerpts(data) if x.get("typed")})
     if typed and repo:
         found.append(f"Typed code was not compared with a file: {listed(typed, 5)}. Use at")
     seconds = length(data, 1.1)
@@ -525,19 +608,41 @@ def shelve(data, args, repo):
 def keep_story(page, story, folder):
     """The next agent edits this copy instead of starting again."""
     story = json.loads(json.dumps(story))
+    kept = {}
+
+    def keep(name, ending):
+        if name not in kept:
+            kept[name] = page.with_suffix(f".{len(kept)+1}{ending}" if kept else ending).name
+            shutil.copyfile(folder/name, page.with_name(kept[name]))
+        return kept[name]
+
+    def images(things):
+        """Only what is said about an item can name a file. An item may itself be called image."""
+        for item in things.values():
+            if isinstance(item, dict) and isinstance(item.get("image"), str):
+                item["image"] = keep(item["image"], Path(item["image"]).suffix)
     for scene in story["scenes"]:
-        if isinstance(scene.get("flow"), dict) and scene["flow"].get("run"):
-            shutil.copyfile(folder/scene["flow"]["run"], page.with_suffix(".run.json"))
-            scene["flow"]["run"] = page.with_suffix(".run.json").name
+        for kind in ("flow", "board"):
+            if isinstance(scene.get(kind), dict) and scene[kind].get("run"):
+                scene[kind]["run"] = keep(scene[kind]["run"], ".run.json")
+        if "board" in scene:
+            images(scene["board"].get("items", {}))
+            for beat in scene["beats"]:
+                for step in beat["do"] if isinstance(beat.get("do"), list) else [beat.get("do", {})]:
+                    images(step)
     page.with_suffix(".json").write_text(json.dumps(story, ensure_ascii=False, indent=1)+"\n", encoding="utf8")
 
 
 def page_data(path):
     """Read the story back from a finished page."""
     line = next((x for x in Path(path).read_text(encoding="utf8").split("\n") if x.startswith("const data=")), None)
-    if not line:
+    try:
+        data = json.loads(line[len("const data="):]) if line else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not {"scenes", "title", "revision", "narration"} <= set(data):
         raise ValueError(f"{path} is not a CodeLM page")
-    return json.loads(line[len("const data="):])
+    return data
 
 
 def library(names, repo):
@@ -550,7 +655,7 @@ def library(names, repo):
     for path in pages:
         data = page_data(path)
         items = [x for x in excerpts(data) if "at" in x]
-        print(f"{data['title']} · {data['revision']}\n  {path}")
+        print(f"{data['title']} · {data['revision']} · {usage.words(data.get('usage'))}\n  {path}")
         if not items or repo is None:
             print("  Its excerpts cannot be compared with files here")
             continue
@@ -563,7 +668,7 @@ def library(names, repo):
         states = {}
         for item in items:
             states.setdefault(item["at"], evidence.drift(item, now))
-        ran = any("flow" in scene for scene in data["scenes"])
+        ran = any("flow" in scene or "captured" in scene.get("board", {}).get("proof", "").lower() for scene in data["scenes"])
         loose = {at: state for at, state in states.items() if state != "same"}
         broken = sum(not state.startswith("moved") for state in loose.values())
         print(f"  {len(states)-len(loose)} of {len(states)} excerpts are unchanged" + ("" if loose else ". The captured values were not run again" if ran else ". Still current"))
@@ -611,6 +716,7 @@ def main(argv=None):
     parser.add_argument("--repo", default=".", help="The repository being explained, when it is not the current folder")
     parser.add_argument("--probe", help="capture: the probe file, when it is not part of the command")
     parser.add_argument("--scenes", help="film: only these scenes, for example 1-2")
+    parser.add_argument("--replace", action="store_true", help="Write over a page or a film that was made earlier")
     parser.add_argument("--list-voices", action="store_true")
     parser.add_argument("--show-config", action="store_true")
     command = []
@@ -642,7 +748,7 @@ def main(argv=None):
         if len(args.output) != 2:
             parser.error("Use film page.html film.mp4")
         import film
-        film.export(args.output[0], args.output[1], args.scenes)
+        film.export(args.output[0], args.output[1], args.scenes, args.replace)
         return
     try:
         plain = evidence.Repo(args.repo)
@@ -675,8 +781,8 @@ def main(argv=None):
     profile = speech.settings(args.provider, args.voice, args.speed)
     if args.output:
         path = Path(args.output[0])
-        if path.exists() or path.is_symlink():
-            raise ValueError("Choose a new output filename")
+        if path.is_symlink() or path.exists() and not (args.replace and page_data(path)):
+            raise ValueError(f"Choose a new output filename. {path} exists" + ("" if args.replace else ", and --replace writes over a page made by CodeLM"))
         if not path.parent.is_dir():
             raise ValueError("Output folder does not exist")
     else:
@@ -684,13 +790,23 @@ def main(argv=None):
     if profile["provider"] == "kokoro":
         ensure_runtime()
     track = speech.narration(data, profile)
+    data["usage"] = usage.spent(source, plain and plain.root)
+    if not data["usage"] and path.exists():
+        earlier = page_data(path).get("usage")        # Rendered again without a log. The page says that the count is older.
+        data["usage"] = earlier and dict(earlier, carried=True)
     result = assemble(data, track)
-    with path.open("x", encoding="utf8") as out:
-        out.write(result)
     if not args.output:
         keep_story(path, story, source.resolve().parent)
+    if path.exists() and args.replace and args.output:
+        half = path.with_name(path.name+".part")        # An interrupted write must not cost the old page.
+        with half.open("x", encoding="utf8") as out:
+            out.write(result)
+        half.replace(path)
+    else:
+        with path.open("x", encoding="utf8") as out:
+            out.write(result)
     seconds = track["times"][-1] if "times" in track else length(data, profile["speed"])
-    print(f"Created {path} · {clock(seconds)} · {profile['provider']} / {profile['voice']}")
+    print(f"Created {path} · {clock(seconds)} · {profile['provider']} / {profile['voice']} · {usage.words(data['usage'])}")
 
 
 if __name__ == "__main__":

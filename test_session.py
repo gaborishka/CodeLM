@@ -5,6 +5,7 @@ from unittest import TestCase, main
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import json
+import re
 import socket
 import tempfile
 import time
@@ -61,7 +62,7 @@ class SessionTests(TestCase):
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder)/'page.html'
             text = (ROOT/'demo.html').read_text(encoding='utf8')
-            page.write_text(text.replace('"title": "Booking rewards"', '"title": "const live=false"'), encoding='utf8')
+            page.write_text(re.sub(r'"title": "[^"]*"', '"title": "const live=false"', text, count=1), encoding='utf8')
             url = session.start(str(page))
             served = urlopen(url).read().decode()
             session.call(url, 'stop', {})

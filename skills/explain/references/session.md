@@ -14,8 +14,9 @@ The page is a screen for this conversation. It shows things and collects clicks.
    Moving the page pauses it, so do it only as part of an answer.
 5. When answers arrive, act without repeating them.
    - `fine`: reply with one line.
-   - `wrong` (a change): make the fix if it is clear and inside the original task. Otherwise ask one question about that point.
-   - `dig` (a system): investigate that point and answer with evidence. Do not change code.
+   - `wrong`: a problem. For a change, make the fix if it is clear and inside the original task. Otherwise ask one question about that point.
+     For a system, investigate that point and answer with evidence. Do not change code.
+   - `unsure`: the viewer cannot tell. Find out what you can and say what you found.
    - `open`: name it as unchecked, once.
 6. After a fix or a deeper look, render a short new page and run `SESSION load ADDRESS new.html` to replace the old one in the same tab. Run `SESSION stop ADDRESS` at the end.
 

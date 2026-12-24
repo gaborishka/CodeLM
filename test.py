@@ -21,11 +21,14 @@ def run(job):
 
 
 with ThreadPoolExecutor(max(2, min(8, (os.cpu_count() or 4)//2))) as pool:
-    failed = 0
+    failed = unseen = 0
     for job, (done, seconds) in zip(jobs, pool.map(run, jobs)):
         skipped = "skipped" in done.stderr.splitlines()[-1]
         print(f"{'FAILED' if done.returncode else 'skipped' if skipped else 'passed'}  {' '.join(job)}  {seconds:.1f} s")
+        unseen += skipped
         if done.returncode:
             failed += 1
             print(done.stderr)
+if unseen:
+    print(f"{unseen} skipped, because no Chrome was found. The player and the film were not tested.")
 sys.exit(1 if failed else 0)

@@ -4,9 +4,9 @@
 
 CodeLM is a skill for Claude Code, Codex and other coding agents. It turns a pull request, or a whole codebase, into a one-minute narrated screen share. Pause it and click any picture to see the code behind it. Send it as one HTML file or as an MP4.
 
-[![How CodeLM makes a page](examples/codelm/preview.png)](examples/codelm/walkthrough.mp4)
+[![Why one payment gave points twice](examples/double-credit/preview.png)](examples/double-credit/film.mp4)
 
-Try it: download [the interactive page](examples/codelm/walkthrough.html) and open it in a browser, or watch [the video](examples/codelm/walkthrough.mp4). [demo.html](demo.html) explains a bug fix in the same way.
+This one explains a bug fix. Watch [the video](examples/double-credit/film.mp4), or download [demo.html](demo.html) and open it in a browser to click into the code. [How CodeLM works](examples/how-it-works/page.html) is a longer page about a whole system.
 
 ## Install
 
@@ -45,14 +45,18 @@ Ask in your own words, or call the skill: `/codelm:explain` in Claude Code (`/ex
 | Share an overview | “Make a video of that.” |
 | Return after a month | “Is the walkthrough of the importer still current?” |
 
-The page opens beside the chat and stays linked to it. The agent sees which scene you are on, so “why this?” is enough. When playback ends, the page asks about up to three points that the agent is least sure of. You answer with a click.
+The page opens beside the chat and stays linked to it. The agent sees which scene you are on, so “why this?” is enough. When playback ends, the page asks about up to three points that the agent is least sure of. You answer with a click. Someone without the chat copies the answers into the pull request.
+
+**What it can show.** Jobs moving between queues and workers, two threads racing, a message through a system, a tree before and after, bars, growth lines, a number that counts, code that turns into new code, and screenshots. The agent names what is where at each moment, and the player makes the motion, so every page keeps one style.
+
+**What it costs.** Every page and video shows how many tokens it took, counted from the log of Claude Code or Codex on your computer. The first versions of the two examples took 194k and 213k tokens, of which 14k and 28k were written by the agent. Small edits that followed are not in these numbers. The voice, the page and the video use none.
 
 **Controls.** Space pauses. Arrow keys move between lines. A click on the picture goes inside it, and Escape comes back. The speed button switches between 1×, 1.25× and 1.5×.
 
 ## Why you can check it
 
 - **The agent points and the renderer quotes.** A story contains file names and line numbers. CodeLM copies the lines and stops if the file, the lines or the highlighted word do not exist.
-- **Values come from a run.** To explain a system, the agent runs a small script that calls your code and prints a value between stages. CodeLM records the output and refuses it once a quoted file changes. A stage that was not run says so on screen.
+- **Values come from a run.** To show behavior, the agent runs a small script that calls your code and prints what is where after each step. CodeLM records the output and refuses it once a quoted file changes. A picture that the agent drew by hand says so on screen.
 - **Gaps are visible.** The page says what it leaves out, how many changed files it does not show, and which questions are open. The video ends with the same list.
 
 “Captured from a run” means that a command printed this value. The agent wrote that command, so its full text is one click away. A walkthrough helps you review. It does not replace the review.
@@ -72,7 +76,7 @@ python3 codelm.py check story.json                  # find mistakes, list every 
 python3 codelm.py story.json page.html              # make a page
 python3 codelm.py capture run.json -- COMMAND       # record the states that a probe prints
 python3 codelm.py film page.html film.mp4           # 1920x1080, H.264, with captions
-python3 codelm.py film page.html film.mp4 --scenes 1-2
+python3 codelm.py film page.html film.mp4 --scenes 1-2 --replace
 python3 codelm.py film page.html sheet.png          # one picture of every line and the closing card
 python3 codelm.py library                           # saved pages, and which excerpts changed
 ```

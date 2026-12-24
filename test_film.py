@@ -21,6 +21,7 @@ import flow
 import narration
 import render
 import session
+from test_board import boards
 from test_flow import shop
 
 ROOT = Path(__file__).parent
@@ -110,8 +111,15 @@ class FilmTests(TestCase):
         cls.hard = cls.folder/"hard.html"
         cls.hard.write_text(render.assemble(data, profile), encoding="utf8")
 
+        repo, story = boards(cls.folder)
+        data = render.compile_story(story, repo.root/"out", repo)
+        render.validate(data)
+        data["usage"] = dict(written=12345, read=98765, again=1234567)
+        cls.boards = cls.folder/"boards.html"
+        cls.boards.write_text(render.assemble(data, profile), encoding="utf8")
+
     def test_every_page_at_every_size(self):
-        pages = [self.quiet, self.loud, self.hard, ROOT/"demo.html", *sorted((ROOT/"examples/codelm").glob("*.html"))]
+        pages = [self.quiet, self.loud, self.hard, self.boards, ROOT/"demo.html", *sorted((ROOT/"examples/codelm").glob("*.html"))]
         jobs = [(page, *size) for page in pages for size in ((1280, 720), (390, 844), (1920, 1080))]
         with ThreadPoolExecutor(4) as pool:
             for job, done in [(job, pool.submit(visit, *job)) for job in jobs]:
@@ -127,7 +135,7 @@ class FilmTests(TestCase):
         self.assertRegex(found, r"Video: h264.*1920x1080.*30 fps")
         self.assertIn("Audio: aac", found)
         hours, minutes, seconds = re.search(r"Duration: (\d+):(\d+):([\d.]+)", found).groups()
-        self.assertAlmostEqual(int(minutes)*60+float(seconds), 1.8+6*STEP+6.5, delta=.1)
+        self.assertAlmostEqual(int(minutes)*60+float(seconds), 1.4+6*STEP+.95+6.5, delta=.1)
 
         def frame(at):
             raw = subprocess.run([film.tool(), "-v", "error", "-ss", str(at), "-i", str(out), "-frames:v", "1", "-vf", "scale=64:36",
@@ -140,21 +148,21 @@ class FilmTests(TestCase):
             info = chrome.js("filmStart()")
             chrome.js(f"filmFrame({info['opening']+info['total']+1})")
             card = chrome.js("document.querySelector('#card').textContent")
-            for part in ("Still open", "Is it fine that payment was not run?", "Left out: Refunds and discounts."):
+            for part in ("Still open", "Is it fine that payment was not run?", "Not covered: Refunds and discounts."):
                 self.assertIn(part, card)
             chrome.js(f"filmFrame({info['opening']+4*STEP+1})")
             self.assertIn("Read from code, not run", chrome.js("document.querySelector('#side').textContent"))
         finally:
             chrome.close()
 
-    def test_skipping_every_question_still_reaches_the_agent(self):
+    def test_not_knowing_any_answer_still_reaches_the_agent(self):
         chrome = film.Chrome(EXE, self.quiet)
         url = session.start(str(self.quiet))
         try:
             chrome.call("Page.navigate", url=url)
             until(chrome, "typeof live!=='undefined'&&live&&document.readyState==='complete'")
-            chrome.js("finish();while(layer)[...inside.querySelectorAll('button')].find(b=>b.textContent==='Skip').click()")
-            self.assertEqual([a["verdict"] for a in session.wait(url)["answers"]], ["open", "open"])
+            chrome.js("finish();while(layer)[...inside.querySelectorAll('button')].find(b=>b.textContent==='Not sure').click()")
+            self.assertEqual([a["verdict"] for a in session.wait(url)["answers"]], ["unsure", "unsure"])
         finally:
             session.call(url, "stop", {})
             chrome.close()
@@ -162,6 +170,7 @@ class FilmTests(TestCase):
     def test_keys_after_a_click_on_the_rail(self):
         chrome = film.Chrome(EXE, self.quiet)
         try:
+            chrome.js("seek(0)")       # Leaves the opening screen.
             click(chrome, "#rail button:nth-child(3)")
             for state in ("true", "false"):
                 for kind in ("keyDown", "keyUp"):
@@ -184,7 +193,7 @@ class FilmTests(TestCase):
     def test_a_long_closing_card_stays_longer(self):
         chrome = film.Chrome(EXE, self.quiet)
         try:
-            self.assertEqual(chrome.js("filmStart().closing"), 6.5)
+            self.assertEqual(chrome.js("filmStart().closing"), 7.45)
             chrome.js("data.checks.forEach(c=>{c.ask='word '.repeat(20).trim()})")
             self.assertGreater(chrome.js("filmStart().closing"), 11)
         finally:
@@ -231,8 +240,11 @@ class FilmTests(TestCase):
         run.send_signal(signal.SIGTERM)
         run.wait(20)
         run.stderr.close()
-        time.sleep(.3)
-        left = subprocess.run(["pgrep", "-f", str(self.folder)+"/codelm-film"], capture_output=True, text=True).stdout
+        for _ in range(50):             # A busy computer needs a moment to end the processes.
+            left = subprocess.run(["pgrep", "-f", str(self.folder)+"/codelm-film"], capture_output=True, text=True).stdout
+            if not left:
+                break
+            time.sleep(.1)
         self.assertEqual(left, "")
         self.assertFalse(out.exists())
 

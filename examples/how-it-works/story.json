@@ -1,0 +1,354 @@
+{
+ "title": "How CodeLM explains code",
+ "evidence": "The probe rendered a small story with the real CodeLM scripts, in the browser voice and with a made-up chat log",
+ "omits": "Drawing in the player, flow.py for pictures in stages, video export, the library, other voices and the chat link.",
+ "checks": [
+  {
+   "kind": "gap",
+   "ask": "Is it fine that CodeLM cannot tell whether a sentence is true?",
+   "why": "The check prints each sentence beside its code, but only a reader can judge the words. If nobody reads that sheet, a wrong explanation looks as solid as a right one.",
+   "at": "skills/explain/scripts/render.py:443-444",
+   "target": "for a second reader"
+  },
+  {
+   "kind": "gap",
+   "ask": "Is it fine that a secret in an unusual form could be quoted?",
+   "why": "Common key formats are refused, but this is a safety net and not a scanner. A password in another form would be copied onto the page.",
+   "at": "skills/explain/scripts/evidence.py:20-21",
+   "target": "not a scanner"
+  },
+  {
+   "kind": "assumption",
+   "ask": "Is it fine that other work in the same chat turn is counted too?",
+   "why": "Tokens are counted by whole turns. If one turn wrote a page and also fixed a bug, the page shows the tokens of both.",
+   "at": "skills/explain/scripts/usage.py:3-4",
+   "target": "A turn counts when it touches the folder"
+  }
+ ],
+ "scenes": [
+  {
+   "title": "Too much code to read line by line",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     "History",
+     "Lines of code"
+    ],
+    "groups": {
+     "Lines of code": "bars"
+    }
+   },
+   "beats": [
+    {
+     "say": "With agents, code can grow faster than people read it. Most commits here had an agent's help.",
+     "target": "commits",
+     "do": {
+      "state": "code"
+     }
+    },
+    {
+     "say": "CodeLM shows you a few of the real lines, and a voice says why they matter.",
+     "target": "lines quoted as proof",
+     "do": {
+      "on": "a few",
+      "state": "quoted"
+     }
+    }
+   ]
+  },
+  {
+   "title": "One story file becomes one page",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     "Story file",
+     [
+      "evidence.py",
+      "board.py",
+      "narration.py"
+     ],
+     "page.html"
+    ],
+    "wires": [
+     "Story file > render.py",
+     "render.py > page.html"
+    ],
+    "areas": {
+     "render.py": [
+      "evidence.py",
+      "board.py",
+      "narration.py"
+     ]
+    }
+   },
+   "beats": [
+    {
+     "say": "The agent writes one short story file: line numbers, sentences and names of printed states.",
+     "do": {
+      "state": "parts"
+     }
+    },
+    {
+     "say": "One script copies those lines from your code.",
+     "target": "at",
+     "do": {
+      "on": "copies",
+      "state": "lines"
+     }
+    },
+    {
+     "say": "One turns the printed states into moving pictures.",
+     "target": "move",
+     "do": {
+      "on": "turns",
+      "state": "pictures"
+     }
+    },
+    {
+     "say": "One adds the voice. It all lands in one HTML file that works offline.",
+     "target": "page.html",
+     "do": [
+      {
+       "on": "voice",
+       "state": "voice"
+      },
+      {
+       "on": "lands",
+       "state": "page"
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "render.py calls the other scripts in this order. The probe wrapped them and kept what each one returned.",
+    "panes": [
+     {
+      "label": "Lines and pictures",
+      "at": "skills/explain/scripts/render.py:770-771",
+      "target": "compile_story",
+      "from": "evidence.py"
+     },
+     {
+      "label": "Voice and page",
+      "at": "skills/explain/scripts/render.py:792-797",
+      "target": "usage.spent",
+      "from": "narration.py"
+     }
+    ]
+   }
+  },
+  {
+   "title": "The agent points, CodeLM copies",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "The agent writes",
+      "evidence.py answers"
+     ],
+     "Page"
+    ]
+   },
+   "beats": [
+    {
+     "say": "To quote code, the agent writes a file name and line numbers. CodeLM copies the lines.",
+     "target": "if not db.claim(event.id):",
+     "do": [
+      {
+       "state": "ask"
+      },
+      {
+       "on": "copies",
+       "lines": {
+        "in": "Page",
+        "at": "examples/bonus.py:35-39"
+       }
+      }
+     ]
+    },
+    {
+     "say": "Ask for lines that do not exist, and it refuses. No page is made.",
+     "target": "a",
+     "do": {
+      "on": "do not exist",
+      "state": "wrong lines"
+     }
+    },
+    {
+     "say": "The cursor is held to the same rule. Its word must be in those lines, exactly once.",
+     "target": "a",
+     "do": {
+      "on": "Its word",
+      "state": "wrong word"
+     }
+    }
+   ],
+   "detail": {
+    "why": "Both messages are real refusals. The probe asked for them and made sure that no page was written.",
+    "panes": [
+     {
+      "label": "Lines are checked and copied",
+      "at": "skills/explain/scripts/evidence.py:125-144",
+      "target": "last > len(lines)",
+      "from": "evidence.py answers"
+     },
+     {
+      "label": "The word must appear once",
+      "at": "skills/explain/scripts/evidence.py:153-160",
+      "target": "if count != 1:"
+     }
+    ]
+   }
+  },
+  {
+   "title": "Two printed lines become motion",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "The probe prints",
+      "Compared"
+     ],
+     "On screen"
+    ],
+    "groups": {
+     "On screen": "tree"
+    }
+   },
+   "beats": [
+    {
+     "say": "A probe is a small script that runs real code and prints what it holds, here a list of jobs.",
+     "target": "a",
+     "do": {
+      "state": "before"
+     }
+    },
+    {
+     "say": "Job one is the most urgent, but it sits at the bottom.",
+     "target": "1",
+     "do": {
+      "1": "active"
+     }
+    },
+    {
+     "say": "The code runs and prints again. The page compares both, and only what changed place moves.",
+     "target": "moved",
+     "do": {
+      "on": "compares",
+      "state": "after"
+     }
+    }
+   ],
+   "detail": {
+    "why": "The agent named the two printed states and chose a tree. It did not draw the motion. Python's own heap code reordered the jobs.",
+    "panes": [
+     {
+      "label": "The player blends two frames",
+      "at": "skills/explain/assets/player.html:744-754",
+      "target": "blend(value,next,p)",
+      "from": "On screen"
+     }
+    ]
+   }
+  },
+  {
+   "title": "Where the token count comes from",
+   "flow": {
+    "run": "run.json",
+    "follow": "reply B",
+    "stages": [
+     {
+      "name": "Log",
+      "does": "Read the log of the chat",
+      "at": "skills/explain/scripts/usage.py:40-44",
+      "say": "Claude Code and Codex log the tokens of every reply. In this made-up log, reply B is there twice."
+     },
+     {
+      "name": "Story turns",
+      "does": "Keep the turns about the story",
+      "at": "skills/explain/scripts/usage.py:86-98",
+      "target": "from 09:10",
+      "say": "Reply A was other work, so counting starts where the chat turned to this story."
+     },
+     {
+      "name": "Add up",
+      "does": "Count each reply once",
+      "at": "skills/explain/scripts/usage.py:131-139",
+      "mark": "max(x, y)",
+      "follow": "written 500",
+      "target": "read 1500",
+      "say": "Each reply counts once. Cached chat that is read again is kept apart."
+     },
+     {
+      "name": "Page",
+      "does": "Show one number",
+      "at": "skills/explain/scripts/usage.py:147-149",
+      "follow": "500 written",
+      "target": "2k tokens",
+      "say": "The page shows the sum. Its own count is at the top."
+     }
+    ]
+   }
+  },
+  {
+   "title": "What CodeLM does not check",
+   "board": {
+    "run": "run.json",
+    "columns": [
+     [
+      "The agent writes",
+      "Printed for a reader"
+     ],
+     [
+      "Refused",
+      "Accepted"
+     ]
+    ]
+   },
+   "beats": [
+    {
+     "say": "Three stories go in, each with one mistake. The last mistake is a sentence that is simply false.",
+     "target": "claim",
+     "do": {
+      "state": "sent"
+     }
+    },
+    {
+     "say": "Wrong pointers are stopped. The false sentence passes, because CodeLM cannot judge words.",
+     "target": "claim",
+     "do": {
+      "on": "stopped",
+      "state": "checked"
+     }
+    },
+    {
+     "say": "So the check prints each sentence beside its code for a second reader. A click here opens that code.",
+     "target": "db.add(event.user, 10)",
+     "do": [
+      {
+       "on": "prints",
+       "state": "sheet"
+      },
+      {
+       "on": "beside its code",
+       "code": {
+        "in": "Printed for a reader",
+        "at": "examples/bonus.py:35-39"
+       }
+      }
+     ]
+    }
+   ],
+   "detail": {
+    "why": "This function gives points and deletes nothing. CodeLM still accepted the sentence, because the lines and the word it points at are real.",
+    "panes": [
+     {
+      "label": "How the sheet is printed",
+      "at": "skills/explain/scripts/render.py:443-449",
+      "target": "{beat['say']}"
+     }
+    ]
+   }
+  }
+ ]
+}
