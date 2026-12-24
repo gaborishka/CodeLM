@@ -12,6 +12,26 @@ That call saves time because the author already knows **what to show first and w
 
 Could we save the most useful part of that call and replay it whenever someone needs it?
 
+## Why now
+
+Agents write more of the code, and people have to understand code they did not write. The person who asked for a change often reviews it alone. In a study of 1,553 public repositories, [only the person who invoked the agent looked at 40.1% of agent pull requests](https://arxiv.org/pdf/2607.07980). For human pull requests, only the author looked at 21.5%. The study is observational and covers public repositories only, and it also found that merging agent work with no review at all has become much rarer.
+
+Reading was already the larger part of the work. In a [2018 field study of 78 professional developers](https://soarsmu.github.io/papers/2018/Xia2018ProgramComprehension.pdf), about 58% of their time went into understanding code. An agent can answer with more text, but that text costs the same attention.
+
+So the scarce thing is the reviewer’s attention. A walkthrough spends it in a fixed order: one value, one place on the screen, one sentence at a time.
+
+An agent can be wrong in a video as easily as in text, and a polished video hides it better. That is why the format has these rules:
+
+| Risk | What CodeLM does |
+| --- | --- |
+| The agent misquotes code | It gives line numbers. The renderer copies the lines. |
+| The agent invents a value | Values come from a recorded run, or the page says “not run”. |
+| The viewer trusts too much | One click opens the code, the full value and the script that printed it. In [five studies with 731 people](https://ar5iv.labs.arxiv.org/html/2212.06823), explanations reduced blind trust when checking was cheap. Those studies used puzzles, not code. |
+| Something is missing | The page says what was left out and ends with open questions. |
+| The code moves on | The page keeps its revision, and the library shows which excerpts changed. |
+
+We found no good evidence that narrated video teaches code better than text in general. The case for it is narrower: it is easier to start, it keeps an order, and here it can be checked with a click. The experiment below should test that.
+
 ## What it feels like
 
 Imagine a PR that fixes duplicate rewards for a booking. The first screen gives the reviewer the gist of the change and a question worth investigating.
@@ -48,7 +68,9 @@ One Codex skill, one completed task, one HTML file.
 3. A local renderer builds a self-contained HTML file. The browser plays the scenes, animates SVG illustrations and highlights code. A local English system voice can narrate the walkthrough.
 4. The author checks the file and decides whether to share it with a reviewer through an approved team channel. It may contain private source code.
 
-Start with playback, pause, navigation and close inspection of the code. A backend, chat, paid voice generation, video export and multi-repository digests can wait.
+The first version had playback, pause, navigation and close inspection of the code.
+
+The second version adds three things. It explains a whole system by following one value through a real run. It exports the same page as a video, for overviews and for people who will not open an HTML file. It keeps walkthroughs in a library, so that nobody has to rebuild the context a month later. A hosted backend and digests across repositories can still wait.
 
 ## How to tell whether it works
 

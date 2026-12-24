@@ -1,89 +1,104 @@
 # CodeLM
 
-Open [demo.html](demo.html) and press Play. Michael walks through a duplicate booking reward, the fix, and the test that exercises it. The audio travels with this file. Reviewers can open it offline without installing a model or providing an API key.
+**Your agent wrote the code. Let it walk you through it.**
 
-Click the picture or the code to move the camera inside it: the reason, the old version and the related test. Arrow keys switch between excerpts. Click the empty space or press Escape to return and continue. When playback ends, CodeLM asks about up to three points the agent is least sure about, one at a time. Answer with a click. Anything you want to say goes in the chat with the agent.
+CodeLM is a skill for Claude Code, Codex and other coding agents. It turns a pull request, or a whole codebase, into a one-minute narrated screen share. Pause it and click any picture to see the code behind it. Send it as one HTML file or as an MP4.
 
-Click outside the code or press Space to pause. Arrow keys move between lines. Drag the timeline to inspect a specific moment. The speed button next to the time switches between 1×, 1.25× and 1.5× and is remembered in the same browser. Hover over the code while paused to see the whole snippet. The revision label includes the test result on hover.
+[![How CodeLM makes a page](examples/codelm/preview.png)](examples/codelm/walkthrough.mp4)
 
-## Choose narration
+Try it: download [the interactive page](examples/codelm/walkthrough.html) and open it in a browser, or watch [the video](examples/codelm/walkthrough.mp4). [demo.html](demo.html) explains a bug fix in the same way.
 
-Use Python 3.10–3.13 with pip and venv. Run these commands from the repository root. The interactive setup remembers one voice and speed per provider. Skip setup to use Kokoro with Michael at a brisk 1.2 speed.
+## Install
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add gaborishka/CodeLM
+claude plugin install codelm@codelm
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add gaborishka/CodeLM
+codex plugin add codelm@codelm
+```
+
+**Other agents that read skills**
+
+```sh
+npx skills add gaborishka/CodeLM --skill explain
+```
+
+You can also copy `skills/explain` into the skills folder of your project. For apps that take an uploaded skill, run `python3 pack.py` and upload `dist/explain.zip`.
+
+You need Python 3.9 or newer and Git. The first recorded narration sets up a local voice, which needs Python 3.10–3.13 and a download of about 330 MB.
+
+## Use
+
+Ask in your own words, or call the skill: `/codelm:explain` in Claude Code (`/explain` when you copied the folder) and `$explain` in Codex.
+
+| You want to | Say |
+| --- | --- |
+| Review a change | “Walk me through my changes since main.” |
+| Understand a project | “How does an order get from the form to the database here?” |
+| Share an overview | “Make a video of that.” |
+| Return after a month | “Is the walkthrough of the importer still current?” |
+
+The page opens beside the chat and stays linked to it. The agent sees which scene you are on, so “why this?” is enough. When playback ends, the page asks about up to three points that the agent is least sure of. You answer with a click.
+
+**Controls.** Space pauses. Arrow keys move between lines. A click on the picture goes inside it, and Escape comes back. The speed button switches between 1×, 1.25× and 1.5×.
+
+## Why you can check it
+
+- **The agent points and the renderer quotes.** A story contains file names and line numbers. CodeLM copies the lines and stops if the file, the lines or the highlighted word do not exist.
+- **Values come from a run.** To explain a system, the agent runs a small script that calls your code and prints a value between stages. CodeLM records the output and refuses it once a quoted file changes. A stage that was not run says so on screen.
+- **Gaps are visible.** The page says what it leaves out, how many changed files it does not show, and which questions are open. The video ends with the same list.
+
+“Captured from a run” means that a command printed this value. The agent wrote that command, so its full text is one click away. A walkthrough helps you review. It does not replace the review.
+
+## Privacy
+
+Everything runs on your computer: quoting, the default voice, the page and the video. The page contains no trackers and cannot connect to the network. CodeLM never uploads anything. The one exception is the ElevenLabs voice, which sends the spoken text when you choose it.
+
+Pages and videos contain excerpts of your code, so share them like code. CodeLM refuses files that Git ignores and stops at text that looks like a key. That is a safety net and not a full scan.
+
+## Commands
+
+The agent runs these for you. In this repository, `python3 codelm.py` is the same as `python3 skills/explain/scripts/render.py`.
+
+```sh
+python3 codelm.py check story.json                  # find mistakes, list every claim beside its proof
+python3 codelm.py story.json page.html              # make a page
+python3 codelm.py capture run.json -- COMMAND       # record the states that a probe prints
+python3 codelm.py film page.html film.mp4           # 1920x1080, H.264, with captions
+python3 codelm.py film page.html film.mp4 --scenes 1-2
+python3 codelm.py film page.html sheet.png          # one picture of every line and the closing card
+python3 codelm.py library                           # saved pages, and which excerpts changed
+```
+
+Video export uses your installed Chrome, Chromium or Edge and FFmpeg. It was tested on macOS. It should also work on Linux, and does not work on Windows yet. Set `CHROME_BIN` to choose a browser. GitHub accepts videos up to 10 MB on free plans.
+
+## Voice
 
 ```sh
 python3 codelm.py configure
-python3 codelm.py --show-config
+python3 codelm.py configure --provider kokoro --voice Michael --speed 1.2
 python3 codelm.py --list-voices
 ```
 
-| Provider | Voice selection | What the reviewer gets |
+| Provider | Voice | Sound |
 | --- | --- | --- |
-| `kokoro` (default) | Michael (`am_michael`) or another English Kokoro voice | Embedded audio with measured cue times |
-| `system` | `auto` or an installed English voice name | Local browser speech and captions, with estimated timing |
-| `elevenlabs` | An ElevenLabs voice ID from your account | Embedded audio with measured cue times |
+| `kokoro` (default) | Michael or another English Kokoro voice, made on your computer | Inside the page and the video |
+| `system` | An English voice of the viewer’s browser | Page only. The video is silent. |
+| `elevenlabs` | A voice ID from your account | Inside the page and the video |
 
-The choice applies to future renders. Existing HTML files keep their original audio. The configuration and model cache live in `~/.config/codelm`. Set `CODELM_HOME` to use another private directory. Skills running on separate machines have separate settings.
-
-### Save a preference
-
-```sh
-python3 codelm.py configure --provider kokoro --voice Michael --speed 1.2
-python3 codelm.py configure --provider system --voice auto
-python3 codelm.py configure --provider kokoro
-```
-
-The last command restores the saved Kokoro profile. Speed ranges from 0.7 to 1.2 and defaults to 1.2. You can also ask the skill to configure a profile, for example `$explain configure --provider kokoro --voice Heart`.
-
-### Render once
-
-```sh
-python3 codelm.py examples/bonus.json review.html
-python3 codelm.py examples/bonus.json alternative.html --provider kokoro --voice Heart
-python3 codelm.py examples/bonus.json browser.html --provider system
-```
-
-Choose a new output filename for every render. Flags on a render apply only to that file.
-
-**Kokoro** runs locally through ONNX Runtime on the CPU. The first run creates an isolated Python environment, installs kokoro-onnx and imageio-ffmpeg and downloads the [Kokoro-82M ONNX model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) (about 326 MB), tokenizer and chosen voice. The model and tokenizer are verified against pinned SHA-256 digests. Allow space for the dependencies too. A new voice needs one small download. With the runtime and assets cached, synthesis works offline. If a download fails, rerun the command or use system mode. Runtime telemetry is disabled through the ONNX API. If strict offline operation is required, disconnect after setup or enforce it in your execution environment.
-
-**System** requires no model download. CodeLM prefers the configured English voice, then a local Premium or Enhanced voice when the browser identifies one. With no local English voice the walkthrough continues with captions. Use an exact voice name for a specific machine.
-
-**ElevenLabs** requires an account with access to the selected voice, Multilingual v2 and 24 kHz PCM. Supply `ELEVENLABS_API_KEY` through your environment or secret manager. Keep the key out of commands, JSON and source code. Copy a voice ID from your account and substitute it for VOICE_ID below.
-
-```sh
-python3 codelm.py configure --provider elevenlabs --voice VOICE_ID
-```
-
-Configuration does not call the API. Each render with this provider sends the spoken text of every distinct line to [ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) and can consume credits. Review those lines for private information before use. There is no automatic switch to cloud speech or automatic retry. The renderer embeds MP3 when FFmpeg is available and otherwise uses WAV. No credentials are needed for playback.
-
-## Use in a project
-
-- **Claude Code** — Copy `.claude/skills/explain` into the same path in your repository. Try `/explain main` after finishing a task.
-- **Codex** — Copy `.agents/skills/explain` into the same path. Try `$explain Walk me through my changes since main.`
-- **ChatGPT** — Invoke `@explain` with an accessible PR or patch. The portable skill is in `gpt/explain`.
-
-Each skill is self-contained. When only the skill is installed, substitute its `scripts/render.py` for `codelm.py` in the commands above. Each beat includes a caption in `say` and a cursor target. Optionally supply `spoken` to clarify pronunciation, such as “B forty-two” for “B42”. Each story also needs a `checks` list for the closing questions, and scenes can carry a `detail` with the code behind them. A scene shows code, paired tickets, a `link` between two things that match or break, or a `funnel` that narrows a set down. See SKILL.md for the schema. Check the revision, code, and test claims before sharing. The HTML includes captions, excerpts, and any embedded audio.
-
-## Beside the chat
-
-The skill opens the walkthrough next to the conversation and keeps the two linked. The agent can see which scene you are on and what you clicked, so “why this?” in the chat is enough. It can also move the page while it answers. In Claude Code, finishing the closing questions wakes the agent. Elsewhere it reads the page when you next write.
-
-```sh
-python3 .agents/skills/explain/scripts/session.py open review.html
-```
-
-The link runs on 127.0.0.1 under a private address and closes after three idle hours. A saved HTML file still works alone.
+Settings and the model live in `~/.config/codelm`, or in `CODELM_HOME`. The [Kokoro-82M model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) is checked against a pinned SHA-256 digest and works offline after setup. ElevenLabs reads its key from `ELEVENLABS_API_KEY`, can cost credits, and is never chosen automatically.
 
 ## Development
 
-The worked example uses SQLite and simulates a failure before the points update. It does not test machine crashes or distributed transactions. Read [the product brief](idea.md) for the study proposal.
-
 ```sh
-python3 -B examples/test_bonus.py -v
-python3 examples/story.py
-python3 -B test_voice.py -v
-python3 -B test_story.py -v
-python3 -B test_session.py -v
+python3 test.py
 ```
 
-The voice tests mock the paid API. For browser tests, install Playwright, run `python -m playwright install chromium` and then `python smoke.py`. Set `CHROME_BIN` to use an existing Chromium executable. The browser checks use desktop and phone widths. Edit the canonical runtime under `.agents/skills/explain`, then run `python3 sync.py` to update the Claude and ChatGPT copies.
+This runs all tests at once. The browser tests use an installed Chrome and are skipped without one. `skills/explain` is the only copy of the skill, and the folders for Claude Code and Codex link to it. The worked examples are in [examples](examples). [idea.md](idea.md) explains why this exists and how to test whether it helps.

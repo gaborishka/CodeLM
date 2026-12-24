@@ -1,0 +1,115 @@
+{
+ "title": "How CodeLM makes a page",
+ "omits": "ElevenLabs, browser voices, video export and the live link to the chat.",
+ "scenes": [
+  {
+   "title": "Follow one line of a walkthrough",
+   "flow": {
+    "run": "run.json",
+    "follow": "event.id",
+    "stages": [
+     {
+      "name": "Point",
+      "does": "The agent points at lines",
+      "at": "examples/bonus.json:53-58",
+      "mark": "\"at\": \"examples/bonus.py:35-39\"",
+      "say": "The agent never types your code. It writes where to look, and what to say.",
+      "why": "A retyped excerpt can be wrong and still look right. A line number can be checked."
+     },
+     {
+      "name": "Quote",
+      "does": "CodeLM copies the real lines",
+      "at": "skills/explain/scripts/evidence.py:129-141",
+      "mark": "lines[first-1:last]",
+      "target": "def award(db, event)",
+      "say": "CodeLM copies those lines from the repository. If the file or the word is missing, it stops."
+     },
+     {
+      "name": "Speak",
+      "does": "Words become sounds",
+      "at": "skills/explain/scripts/narration.py:126-129",
+      "mark": "tokenizer.phonemize",
+      "follow": "event ID",
+      "target": "ᵻvˈɛnt",
+      "say": "The sentence turns into sounds, and a voice model on your own machine records it."
+     },
+     {
+      "name": "Measure",
+      "does": "The recording sets the clock",
+      "at": "skills/explain/scripts/narration.py:220-226",
+      "mark": "times.append",
+      "follow": "ᵻvˈɛnt",
+      "target": "1.33",
+      "say": "Then the audio is measured. This line starts one point three seconds in."
+     },
+     {
+      "name": "Play",
+      "does": "Voice and cursor share it",
+      "at": "skills/explain/assets/player.html:692-697",
+      "look": "tree",
+      "follow": "starts 1.33 s",
+      "target": "points at event.id",
+      "say": "So when the voice says event ID, the cursor is already there. It all ships in one file."
+     }
+    ]
+   }
+  },
+  {
+   "title": "What if the code changes later?",
+   "at": "skills/explain/scripts/evidence.py:327-330",
+   "beats": [
+    {
+     "target": "version(record",
+     "say": "Every run remembers which version of each file it saw."
+    },
+    {
+     "target": "found.append(path)",
+     "say": "If a quoted file changed since, the page is refused until someone runs it again."
+    }
+   ],
+   "detail": {
+    "why": "An old picture beside new code is worse than no picture.",
+    "panes": [
+     {
+      "label": "The refusal",
+      "at": "skills/explain/scripts/flow.py:221-227",
+      "target": "changed after the run was captured"
+     },
+     {
+      "label": "What a run remembers",
+      "at": "skills/explain/scripts/evidence.py:334-338",
+      "target": "if path in record[\"dirty\"]:"
+     }
+    ]
+   }
+  },
+  {
+   "title": "Where to look",
+   "recap": true,
+   "beats": [
+    {
+     "target": "2",
+     "say": "If a page shows the wrong lines, start with Quote."
+    },
+    {
+     "target": "4",
+     "say": "If the cursor and the voice drift apart, start with Measure."
+    }
+   ]
+  }
+ ],
+ "checks": [
+  {
+   "kind": "assumption",
+   "ask": "Is it enough that the agent wrote the probe itself?",
+   "why": "CodeLM proves that the command printed these values. A careless probe could still print something the product never does, so the probe is one click away.",
+   "at": "skills/explain/scripts/flow.py:187-188"
+  },
+  {
+   "kind": "untested",
+   "ask": "Does anyone on your team need the video on Windows or Linux?",
+   "why": "I exported videos only on macOS. Linux should work the same way. Windows is refused with a message, and the page itself needs only a browser.",
+   "at": "skills/explain/scripts/film.py:50-51"
+  }
+ ]
+}
