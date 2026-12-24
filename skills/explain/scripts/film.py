@@ -119,6 +119,16 @@ class Chrome:
     def shot(self):
         return base64.b64decode(self.call("Page.captureScreenshot", format="jpeg", quality=93)["data"])
 
+    def settled(self):
+        """After a jump the first picture can miss a layer, so two in a row have to agree."""
+        before = None
+        for _ in range(6):
+            now = self.shot()
+            if now == before:
+                break
+            before = now
+        return now
+
     def kill(self):
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
@@ -197,7 +207,7 @@ def sheet(exe, ffmpeg, page, out, folder, scenes):
         for n, mark in enumerate(marks):
             # Two frames, so that transitions have started and then finished.
             chrome.js(f"filmFrame({info['opening']+mark-1});filmFrame({info['opening']+mark-.99});filmFrame({info['opening']+mark})")
-            (folder/f"{n:05d}.jpg").write_bytes(chrome.shot())
+            (folder/f"{n:05d}.jpg").write_bytes(chrome.settled())
     finally:
         chrome.close()
     columns = 2 if len(marks) < 7 else 3
