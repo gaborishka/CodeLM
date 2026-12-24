@@ -1,6 +1,7 @@
 ---
 name: explain
 description: Explain a pull request, a diff, or how a repository or subsystem works, as a narrated interactive page or an MP4 video. Use for /explain, "walk me through this PR", "how does this codebase work", "make a video about this change", or to configure CodeLM narration.
+license: MIT
 compatibility: Python 3.9+ and Git. Recorded narration needs Python 3.10-3.13. Video export and the contact sheet need Chrome, FFmpeg (included with Kokoro) and macOS or Linux.
 ---
 

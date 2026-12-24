@@ -1,5 +1,6 @@
 {
   "name": "codelm",
   "version": "0.1.0",
-  "description": "Narrated walkthroughs of pull requests and codebases, as an interactive page or a video"
+  "description": "Narrated walkthroughs of pull requests and codebases, as an interactive page or a video",
+  "license": "MIT"
 }

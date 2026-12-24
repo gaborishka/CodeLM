@@ -102,3 +102,7 @@ python3 test.py
 ```
 
 This runs all tests at once. The browser tests use an installed Chrome and are skipped without one. `skills/explain` is the only copy of the skill, and the folders for Claude Code and Codex link to it. The worked examples are in [examples](examples). [idea.md](idea.md) explains why this exists and how to test whether it helps.
+
+## License
+
+[MIT](LICENSE)
