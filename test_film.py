@@ -20,6 +20,7 @@ import film
 import flow
 import narration
 import render
+import session
 from test_flow import shop
 
 ROOT = Path(__file__).parent
@@ -91,9 +92,27 @@ class FilmTests(TestCase):
             track = dict(provider="kokoro", voice="am_michael", speed=1.2, times=[n*step for n in range(count+1)], src=silent(count*step))
             page.write_text(render.assemble(data, track), encoding="utf8")
 
-    def test_every_page_at_both_sizes(self):
-        pages = [self.quiet, self.loud, ROOT/"demo.html", *sorted((ROOT/"examples/codelm").glob("*.html"))]
-        jobs = [(page, *size) for page in pages for size in ((1280, 720), (390, 844))]
+        # The most a flow may hold: nine stages, long words, wide characters and pictures that were not run.
+        run = json.loads((cls.root/"out/run.json").read_text(encoding="utf8"))
+        names = ["Deduplicate", "Idempotency", "Read file", "Parse lines", "Normalize", "Validate all", "Reconcile", "Write rows", "Send receipt"]
+        stages = []
+        for n, name in enumerate(names):
+            rows = ["order", *[f"  item {k} 注文の確認番号とお客様" for k in range(8)], f"  step {n}"]
+            stages.append(dict(name=name, does="Repeated customer rows are joined", at="shop.py:4-5", look="tree", say=f"This is step {n}.",
+                               **({"text": "\n".join(rows)} if n % 3 == 2 else {})))
+            run["states"][name] = "\n".join(rows)
+        (cls.root/"out/hard.json").write_text(json.dumps(run), encoding="utf8")
+        story = dict(title="The most a flow may hold", omits="Nothing.", checks=[], scenes=[
+            dict(title="Follow", flow=dict(run="hard.json", follow="item 3", stages=stages)),
+            dict(title="Where to look", recap=True, beats=[dict(target="9", say="Start at the end.")])])
+        data = render.compile_story(story, cls.root/"out", evidence.Repo(cls.root))
+        render.validate(data)
+        cls.hard = cls.folder/"hard.html"
+        cls.hard.write_text(render.assemble(data, profile), encoding="utf8")
+
+    def test_every_page_at_every_size(self):
+        pages = [self.quiet, self.loud, self.hard, ROOT/"demo.html", *sorted((ROOT/"examples/codelm").glob("*.html"))]
+        jobs = [(page, *size) for page in pages for size in ((1280, 720), (390, 844), (1920, 1080))]
         with ThreadPoolExecutor(4) as pool:
             for job, done in [(job, pool.submit(visit, *job)) for job in jobs]:
                 with self.subTest(page=job[0].name, width=job[1]):
@@ -128,6 +147,38 @@ class FilmTests(TestCase):
         finally:
             chrome.close()
 
+    def test_skipping_every_question_still_reaches_the_agent(self):
+        chrome = film.Chrome(EXE, self.quiet)
+        url = session.start(str(self.quiet))
+        try:
+            chrome.call("Page.navigate", url=url)
+            until(chrome, "typeof live!=='undefined'&&live&&document.readyState==='complete'")
+            chrome.js("finish();while(layer)[...inside.querySelectorAll('button')].find(b=>b.textContent==='Skip').click()")
+            self.assertEqual([a["verdict"] for a in session.wait(url)["answers"]], ["open", "open"])
+        finally:
+            session.call(url, "stop", {})
+            chrome.close()
+
+    def test_keys_after_a_click_on_the_rail(self):
+        chrome = film.Chrome(EXE, self.quiet)
+        try:
+            click(chrome, "#rail button:nth-child(3)")
+            for state in ("true", "false"):
+                for kind in ("keyDown", "keyUp"):
+                    chrome.call("Input.dispatchKeyEvent", type=kind, key=" ", code="Space", windowsVirtualKeyCode=32)
+                self.assertTrue(chrome.js("active==="+state))
+        finally:
+            chrome.close()
+
+    def test_a_long_closing_card_stays_longer(self):
+        chrome = film.Chrome(EXE, self.quiet)
+        try:
+            self.assertEqual(chrome.js("filmStart().closing"), 6.5)
+            chrome.js("data.checks.forEach(c=>{c.ask='word '.repeat(20).trim()})")
+            self.assertGreater(chrome.js("filmStart().closing"), 11)
+        finally:
+            chrome.close()
+
     def test_frames_do_not_depend_on_the_order(self):
         chrome = film.Chrome(EXE, self.quiet, scale=.5)
         try:
@@ -149,6 +200,9 @@ class FilmTests(TestCase):
             film.export(self.quiet, out, "1")
         self.assertIn("5 pictures", said.getvalue())
         self.assertEqual(out.read_bytes()[:4], b"\x89PNG")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            film.export(self.quiet, self.folder/"a:whole.png", None)
+        self.assertIn("7 pictures", said.getvalue(), "Six lines and the closing card")
         old = self.folder/"old.html"
         old.write_text("<p>Old</p>", encoding="utf8")
         for page, name, scenes, message in [(self.quiet, "sheet.png", None, "new output"), (self.quiet, "x.gif", None, "film.mp4"),

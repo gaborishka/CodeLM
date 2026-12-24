@@ -5,6 +5,9 @@ from unittest import TestCase, main
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import json
+import socket
+import tempfile
+import time
 import warnings
 
 import codelm
@@ -44,6 +47,30 @@ class SessionTests(TestCase):
     def test_answers_wait_for_a_late_agent(self):
         session.call(self.url, 'answers', {'answers': []})
         self.assertEqual(session.wait(self.url), {'answers': []})
+
+    def test_answers_survive_an_agent_that_stopped_waiting(self):
+        host, port = '127.0.0.1', int(self.url.split(':')[2].split('/')[0])
+        left = socket.create_connection((host, port))
+        left.sendall(f"GET /{self.url.split('/')[3]}/wait HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n".encode())
+        time.sleep(.2)
+        left.close()
+        session.call(self.url, 'answers', {'answers': [1]})
+        self.assertEqual(session.wait(self.url), {'answers': [1]})
+
+    def test_quoted_code_does_not_switch_the_link(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder)/'page.html'
+            text = (ROOT/'demo.html').read_text(encoding='utf8')
+            page.write_text(text.replace('"title": "Booking rewards"', '"title": "const live=false"'), encoding='utf8')
+            url = session.start(str(page))
+            served = urlopen(url).read().decode()
+            session.call(url, 'stop', {})
+        self.assertIn('"title": "const live=false"', served)
+        self.assertIn('\nconst live=true\n', served)
+
+    def test_a_wrong_address_is_explained(self):
+        with self.assertRaisesRegex(ValueError, 'is closed'):
+            session.call('http://127.0.0.1:abc/x', 'state')
 
     def test_command_returns_the_new_position(self):
         with self.assertRaisesRegex(ValueError, 'not open'):

@@ -1,6 +1,6 @@
 # Pictures of behavior
 
-Use one of these when it fits, and put the exact code in `detail`. In these scenes a pane may set `from` to a beat target, so clicking that part of the picture opens that pane. Use real names and counts, or names from a test.
+Use one of these when it fits, and put the exact code in `detail`. In these scenes a pane may set `from` to a beat target, so clicking that part of the picture opens that pane. Use real names and counts, or names from a test. Nothing compares these labels with the code, so say in the caption when a tag is only a symbol.
 
 **link** shows whether two things agree. Beats target `left`, `right`, `swap` (the left tag changes) and `link` (the result appears, required). `result` is `match`, `broken` or `warning`. Labels hold 28 characters.
 

@@ -43,8 +43,14 @@ def excerpt(obj):
     evidence.refuse_secrets(obj["source"], obj["code"])
     if "target" in obj:
         check(obj, "target")
-        if "\n" in obj["target"] or obj["code"].count(obj["target"]) != 1:
-            raise ValueError(f"Expected one exact occurrence of {obj['target']!r}")
+        pointed(obj["target"], obj)
+
+
+def pointed(target, obj):
+    """The cursor needs one place to go."""
+    if "\n" in target or obj["code"].count(target) != 1:
+        raise ValueError("a target is part of one line" if "\n" in target else
+                         evidence.explain_count(target, obj.get("at", obj["source"]), obj["code"]))
 
 
 def behavior(scene):
@@ -79,13 +85,23 @@ def behavior(scene):
 LINES = dict(scene=6, pane=40, check=12)
 KINDS = ("assumption", "gap", "untested", "docs")
 SHORT, LONG = 150, 360  # Seconds: a warning, then a refusal.
+WIDE = 66               # Columns that fit before the code is drawn smaller.
 
 
-def fill_detail(detail, repo):
-    """Quote the panes that point at files."""
-    if not isinstance(detail, dict) or not isinstance(detail.get("panes"), list):
-        return detail
-    return dict(detail, panes=[quote(pane, "pane", repo) if isinstance(pane, dict) else pane for pane in detail["panes"]])
+def fill_detail(detail, repo, wrong=None):
+    """Quote the panes that point at files. Problems go to the list when there is one."""
+    shape(detail, "detail")
+    panes = []
+    for pane in sequence(detail, "panes"):
+        try:
+            shape(pane, "pane")
+            pane = quote(pane, "pane", repo)
+        except ValueError as exc:
+            if wrong is None:
+                raise
+            wrong.append(f"{pane.get('label', 'pane')}: {exc}" if isinstance(pane, dict) else str(exc))
+        panes.append(pane)
+    return dict(detail, panes=panes)
 
 
 def quote(item, kind, repo):
@@ -97,6 +113,8 @@ def quote(item, kind, repo):
 
 
 def load_run(name, folder):
+    if not isinstance(name, str):
+        raise ValueError("run is the name of a capture beside the story")
     path = folder/name
     if not path.is_file():
         raise ValueError(f"There is no {name} beside the story. Create it with render.py capture")
@@ -104,36 +122,76 @@ def load_run(name, folder):
         run = json.loads(path.read_text(encoding="utf8"))
     except ValueError:
         run = None
-    if not isinstance(run, dict) or not isinstance(run.get("states"), dict) or "commit" not in run or "dirty" not in run:
+    if not evidence.valid_run(run):
         raise ValueError(f"{name} was not made by render.py capture")
     return run
 
 
-def compile_story(story, folder, repo):
-    """Copy the quoted code and captured states into the story. Reports every problem at once."""
+FIELDS = dict(
+    story="title lang compare revision evidence omits system checks scenes",
+    scene="title at source code flow recap link funnel tickets resolved beats detail",
+    beat="target say spoken detail", detail="why panes", pane="label at source code target from",
+    check="kind ask why at source code target url")
+
+
+def shape(item, kind):
+    """Refuse wrong types and misspelled names, which would otherwise make proof disappear."""
+    if not isinstance(item, dict):
+        raise ValueError(f"Expected an object for each {kind}" if kind != "story" else "Expected an object")
+    extra = sorted(set(item)-set(FIELDS[kind].split()))
+    if extra:
+        raise ValueError(f"unknown field {extra[0]!r} in a {kind}. Use {FIELDS[kind].replace(' ', ', ')}")
+
+
+def shapes(scene):
+    shape(scene, "scene")
+    if "at" in scene and any(key in scene for key in ("flow", "recap", "link", "funnel", "tickets")):
+        raise ValueError("show exactly one visual per scene. Put the code of this picture in detail")
+    beats = scene.get("beats", [])
+    if not isinstance(beats, list):
+        raise ValueError("beats is a list")
+    for beat in beats:
+        shape(beat, "beat")
+    for detail in [x["detail"] for x in [scene, *beats] if "detail" in x]:
+        shape(detail, "detail")
+        for pane in sequence(detail, "panes"):
+            shape(pane, "pane")
+
+
+def compile_story(story, folder, repo, notes=None):
+    """Copy the quoted code and captured states into the story. Reports the problems together."""
     if not isinstance(story, dict):
         raise ValueError("Expected an object")
-    data, problems = dict(story, lang=story.get("lang", "en-US")), []
-    scenes, stations, command, cited = [], None, None, set()
+    data, problems, failed = dict(story, lang=story.get("lang", "en-US")), [], set()
+    scenes, stations, command = [], None, None
 
     def note(where, exc):
+        failed.add(where)
         problems.extend(f"{where}: {line}" for line in str(exc).split("\n"))
 
+    try:
+        shape(story, "story")
+    except ValueError as exc:
+        note("Story", exc)
     raw = story.get("scenes") if isinstance(story.get("scenes"), list) else []
     if sum("flow" in s for s in raw if isinstance(s, dict)) > 1:
         note("Story", "use one flow. Show other paths with code scenes")
     for n, scene in enumerate(raw, 1):
         try:
-            if not isinstance(scene, dict):
-                raise ValueError("Expected an object")
+            shapes(scene)
             if "flow" in scene:
                 name = scene["flow"].get("run") if isinstance(scene["flow"], dict) else None
                 run = load_run(name, folder) if name else None
                 scene = flow.compile_scene(scene, run, repo)
                 stations, command = scene, run and run["command"]
+                later = evidence.touched(run, repo) if run and notes is not None else []
+                later = [x for x in later if (repo.root/x).resolve().parent != folder]
+                if later:
+                    notes.append(f"{listed(later, 5)} changed after the capture. No stage quotes them. Capture again if the probe uses them")
             elif scene.get("recap"):
                 if not stations:
                     if any("flow" in x for x in raw[:n-1] if isinstance(x, dict)):
+                        failed.add(f"Scene {n}")
                         continue        # The flow itself has already been reported.
                     raise ValueError("recap needs a flow scene before it")
                 stages = stations["flow"]
@@ -141,9 +199,17 @@ def compile_story(story, folder, repo):
                              detail=dict(panes=[dict(beat["detail"]["panes"][0], label=s["name"], **{"from": str(k)})
                                                 for k, (s, beat) in enumerate(zip(stages, stations["beats"]), 1)]))
             else:
-                scene = quote({k: v for k, v in scene.items() if k != "detail"}, "scene", repo)
-                if "detail" in raw[n-1]:
-                    scene["detail"] = fill_detail(raw[n-1]["detail"], repo)
+                scene, wrong = dict(scene), []
+                try:
+                    scene = quote(scene, "scene", repo)
+                except ValueError as exc:
+                    wrong.append(str(exc))
+                if "detail" in scene:
+                    scene["detail"] = fill_detail(scene["detail"], repo, wrong)
+                scene["beats"] = [dict(beat, detail=fill_detail(beat["detail"], repo, wrong)) if "detail" in beat else beat
+                                  for beat in scene.get("beats", [])]
+                if wrong:
+                    raise ValueError("\n".join(wrong))
         except ValueError as exc:
             note(f"Scene {n}", exc)
         scenes.append(scene)
@@ -151,31 +217,40 @@ def compile_story(story, folder, repo):
     checks = []
     for n, item in enumerate(story.get("checks") if isinstance(story.get("checks"), list) else [], 1):
         try:
-            item = quote(item, "check", repo) if isinstance(item, dict) else item
+            shape(item, "check")
+            item = quote(item, "check", repo)
         except ValueError as exc:
             note(f"Check {n}", exc)
         checks.append(item)
-    if "checks" in story:
+    if isinstance(story.get("checks"), list):
         data["checks"] = checks
-    data["system"] = "compare" not in story and "revision" not in story
-    for item in excerpts(data):
-        if "at" in item:
-            cited.add(evidence.path_of(item["at"]))
+    # Outside Git there is no compare, so the author says when the story is about a system.
+    data["system"] = story.get("system", "compare" not in story and "revision" not in story)
+    if type(data["system"]) is not bool:
+        note("Story", "system is true or false")
     if repo and "revision" not in story:
         data["revision"] = repo.revision()
     if "evidence" not in story and command:
         data["evidence"] = f"Captured with: {command}"
     changed = repo.changed() if repo else []
-    if changed:
+    if changed and not failed:
+        # Only what a scene shows counts. A closing question is not an explanation.
+        cited = {evidence.path_of(item["at"]) for item in excerpts(dict(data, checks=[])) if "at" in item}
         data["scope"] = dict(total=len(changed), rest=[name for name in changed if name not in cited])
-    if (data["system"] or data.get("scope", {}).get("rest")) and not story.get("omits"):
-        rest = data.get("scope", {}).get("rest", [])
-        note("Story", 'say in "omits" what this walkthrough leaves out' + (f". Not shown: {', '.join(rest[:12])}" if rest else ""))
+    rest = data.get("scope", {}).get("rest", [])
+    if (data["system"] or rest) and not story.get("omits"):
+        note("Story", 'say in "omits" what this walkthrough leaves out' + (f". Not shown: {listed(rest)}" if rest else ""))
     if "omits" in story and (not isinstance(story["omits"], str) or not 0 < len(story["omits"].strip()) <= 160):
         note("Story", "omits is one sentence of up to 160 characters")
     if problems:
+        flows = any(f"Scene {n}" in failed for n, s in enumerate(raw, 1) if isinstance(s, dict) and "flow" in s)
+        problems += [x for x in mistakes(dict(data, evidence=data.get("evidence", "-")) if flows else data, failed) if x not in problems]
         raise ValueError("\n".join(problems))
     return data
+
+
+def listed(names, most=15):
+    return ", ".join(names[:most]) + (f" and {len(names)-most} more" if len(names) > most else "")
 
 
 def excerpts(data):
@@ -197,6 +272,13 @@ def own_words(value):
         for item in value:
             yield from own_words(item)
     elif isinstance(value, str):
+        yield value
+
+
+def strings(value):
+    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else []:
+        yield from strings(item)
+    if isinstance(value, str):
         yield value
 
 
@@ -238,6 +320,8 @@ def check_scene(scene):
         check(beat, "say target")
         if "spoken" in beat:
             check(beat, "spoken")
+        if "detail" in beat:
+            check_detail(beat["detail"], [beat["target"]])
         target = beat["target"]
         if targets is not None:
             if target not in targets:
@@ -245,36 +329,58 @@ def check_scene(scene):
         elif "tickets" in scene:
             if target not in ("1", "2"):
                 raise ValueError("Invalid ticket")
-        elif "\n" in target or scene["code"].count(target) != 1:
-            raise ValueError(f"Expected one exact occurrence of {target!r}")
+        else:
+            pointed(target, scene)
+
+
+def check_question(item):
+    check(item, "kind ask why")
+    excerpt(item)
+    if item["kind"] not in KINDS:
+        raise ValueError("Choose assumption, gap, untested or docs for each check")
+    if "url" in item:
+        check(item, "url")
+        if not item["url"].startswith("https://"):
+            raise ValueError("Use an https link in checks")
+
+
+def mistakes(data, skip=()):
+    """Every problem in a compiled story, except in the parts that already failed."""
+    found = []
+
+    def attempt(where, action, *args):
+        try:
+            if where not in skip:
+                action(*args)
+        except ValueError as exc:
+            found.append(f"{where}: {exc}" if where else str(exc))
+
+    def questions():
+        if not isinstance(data.get("checks"), list) or len(data["checks"]) > 3:
+            raise ValueError("Expected checks with up to three open points for the reviewer")
+
+    def language():
+        if not re.fullmatch(r"en(?:-[A-Z]{2})?", str(data.get("lang"))):
+            raise ValueError("Choose an English locale, for example en-US")
+        if any(re.search(r"[\u0400-\u052f]", text) for text in own_words(data)):
+            raise ValueError("Write titles, captions and notes in English. Quoted code may stay as it is")
+
+    for key in ("title", "revision", "evidence", "lang"):
+        attempt("", check, data, key)
+    attempt("", language)
+    attempt("", questions)
+    attempt("", evidence.refuse_secrets, "The story", "\n".join(strings(data)))
+    attempt("", sequence, data, "scenes")
+    for kind, items, action in (("Check", data.get("checks"), check_question), ("Scene", data.get("scenes"), check_scene)):
+        for n, item in enumerate(items if isinstance(items, list) else [], 1):
+            attempt(f"{kind} {n}", action, item)
+    return found
 
 
 def validate(data):
-    check(data, "title revision evidence lang")
-    if not re.fullmatch(r"en(?:-[A-Z]{2})?", data["lang"]):
-        raise ValueError("Choose an English locale, for example en-US")
-    if any(re.search(r"[\u0400-\u052f]", text) for text in own_words(data)):
-        raise ValueError("Write titles, captions and notes in English. Quoted code may stay as it is")
-    checks = data.get("checks")
-    if not isinstance(checks, list) or len(checks) > 3:
-        raise ValueError("Expected checks with up to three open points for the reviewer")
-    for item in checks:
-        check(item, "kind ask why")
-        excerpt(item)
-        if item["kind"] not in KINDS:
-            raise ValueError("Choose assumption, gap, untested or docs for each check")
-        if "url" in item:
-            check(item, "url")
-            if not item["url"].startswith("https://"):
-                raise ValueError("Use an https link in checks")
-    problems = []
-    for n, scene in enumerate(sequence(data, "scenes"), 1):
-        try:
-            check_scene(scene)
-        except ValueError as exc:
-            problems.append(f"Scene {n}: {exc}")
-    if problems:
-        raise ValueError("\n".join(problems))
+    found = mistakes(data)
+    if found:
+        raise ValueError("\n".join(found))
 
 
 def length(data, speed=1.0):
@@ -289,7 +395,6 @@ def clock(seconds):
 
 def review(data):
     """Print each sentence beside what the viewer can see, for a second reader."""
-    warnings = []
     for n, scene in enumerate(data["scenes"], 1):
         print(f"\n## Scene {n}: {scene['title']}")
         for k, beat in enumerate(scene["beats"]):
@@ -298,32 +403,21 @@ def review(data):
                 stage = scene["flow"][k]
                 shown = "\n".join(stage["rows"])
                 print(f"  {stage['name']}: {stage['does']} ({'captured' if stage['run'] else 'NOT RUN'}, {stage['source']})")
+            elif "recap" in scene:
+                stage = scene["recap"][int(beat["target"])-1]
+                shown = f"{stage['name']}: {stage['does']} ({stage['source']})"
             elif "code" in scene:
                 shown = scene["code"]
                 print(f"  {scene['source']}, pointing at {beat['target']!r}")
             else:
-                shown = json.dumps(next(scene[x] for x in ("link", "funnel", "tickets", "recap") if x in scene), ensure_ascii=False)
+                shown = json.dumps(next(scene[x] for x in ("link", "funnel", "tickets") if x in scene), ensure_ascii=False)
                 print(f"  pointing at {beat['target']}")
-            if "code" not in scene or not k:
+            if "flow" in scene or "recap" in scene or not k:
                 print("\n".join("  | "+row for row in shown.split("\n")))
-            details = [scene.get("detail"), beat.get("detail")]
-            proof = shown+data.get("evidence", "")+json.dumps([x for x in details if x], ensure_ascii=False)
-            loose = [x for x in re.findall(r"\d+(?:[.,]\d+)*", beat["say"]) if x not in proof]
-            if loose:
-                warnings.append(f"Scene {n}: {', '.join(loose)} is spoken but appears nowhere in the proof")
-            if len(beat["say"]) > 110:
-                warnings.append(f"Scene {n}: a caption has {len(beat['say'])} characters. Aim for 100")
-        for item in ([scene["detail"]] if "detail" in scene and "recap" not in scene else []):
+        for item in [x["detail"] for x in [scene, *scene["beats"]] if "detail" in x and "recap" not in scene and "flow" not in scene]:
             if item.get("why"):
                 print(f"  why: {item['why']}")
             print("  behind a click: "+", ".join(f"{p['label']} ({p['source']})" for p in item["panes"]))
-        if "code" in scene and "at" not in scene:
-            warnings.append(f"Scene {n}: typed code was not compared with a file. Use at")
-        if "flow" in scene:
-            probe = next((p["code"] for b in scene["beats"] for p in b["detail"]["panes"] if p["label"] == "How it was captured"), "")
-            names = {Path(b["detail"]["panes"][0]["source"].split(" · ")[0]).stem for b in scene["beats"]}
-            if probe and not any(name in probe for name in names):
-                warnings.append(f"Scene {n}: the probe names none of {', '.join(sorted(names))}. Does it call the project's own code?")
     for n, item in enumerate(data["checks"], 1):
         print(f"\n## Check {n} ({item['kind']}): {item['ask']}\n  {item['why']}\n  {item['source']}")
         print("\n".join("  | "+row for row in item["code"].split("\n")))
@@ -331,13 +425,38 @@ def review(data):
         print(f"\nLeft out: {data['omits']}")
     if data.get("scope"):
         rest = data["scope"]["rest"]
-        print(f"\nShown: {data['scope']['total']-len(rest)} of {data['scope']['total']} changed files. Not shown: {', '.join(rest) or 'none'}")
+        print(f"\nShown: {data['scope']['total']-len(rest)} of {data['scope']['total']} changed files. Not shown: {listed(rest) or 'none'}")
     seconds = length(data, 1.1)
     print(f"\nAbout {clock(seconds)} in {len(data['scenes'])} scenes")
+
+
+def doubts(data, repo):
+    """What is allowed, but deserves another look."""
+    found = []
+    for n, scene in enumerate(data["scenes"], 1):
+        for k, beat in enumerate(scene["beats"]):
+            shown = scene["flow"][k]["rows"] if "flow" in scene else {x: y for x, y in scene.items() if x not in ("beats", "title")}
+            proof = json.dumps([shown, beat.get("detail"), data["evidence"]], ensure_ascii=False)
+            loose = [x for x in re.findall(r"\d+(?:[.,]\d+)*", beat["say"]) if x not in proof]
+            if loose:
+                found.append(f"Scene {n}: {', '.join(loose)} is spoken but appears nowhere in the proof")
+            if len(beat["say"]) > 110:
+                found.append(f"Scene {n}: a caption has {len(beat['say'])} characters. Aim for 100")
+        wide = max(map(len, evidence.dedent(scene["code"]))) if "code" in scene else 0
+        if wide > WIDE:
+            found.append(f"Scene {n}: a line of {wide} columns makes the code small. Point at narrower lines, best under 40 columns")
+        if "flow" in scene:
+            probe = next((p["code"] for b in scene["beats"] for p in b["detail"]["panes"] if p["label"] == "How it was captured"), "")
+            names = {Path(b["detail"]["panes"][0]["source"].split(" · ")[0]).stem for b in scene["beats"]}
+            if probe and not any(name in probe for name in names):
+                found.append(f"Scene {n}: the probe names none of {', '.join(sorted(names))}. Does it call the project's own code?")
+    typed = sorted({x["source"] for x in excerpts(data) if "at" not in x and x.get("label") not in flow.LABELS})
+    if typed and repo:
+        found.append(f"Typed code was not compared with a file: {listed(typed, 5)}. Use at")
+    seconds = length(data, 1.1)
     if seconds > SHORT:
-        warnings.append(f"About {clock(seconds)} is long. Most walkthroughs work better under {clock(SHORT)}")
-    for text in warnings:
-        print("Warning: "+text)
+        found.append(f"About {clock(seconds)} is long. Most walkthroughs work better under {clock(SHORT)}")
+    return found
 
 
 def assemble(data, track):
@@ -424,12 +543,19 @@ def library(names, repo):
         if not items or repo is None:
             print("  Its excerpts cannot be compared with files here")
             continue
+        now = repo
+        if data.get("compare"):
+            try:
+                now = evidence.Repo(repo.root, data["compare"])     # The branch it explains may not be checked out.
+            except ValueError as exc:
+                print(f"  {exc}. Compared with the files here instead")
         states = {}
         for item in items:
-            states.setdefault(item["at"], evidence.drift(item, repo))
+            states.setdefault(item["at"], evidence.drift(item, now))
+        ran = any("flow" in scene for scene in data["scenes"])
         loose = {at: state for at, state in states.items() if state != "same"}
         broken = sum(not state.startswith("moved") for state in loose.values())
-        print(f"  {len(states)-len(loose)} of {len(states)} excerpts are unchanged" + ("" if loose else ". Still current"))
+        print(f"  {len(states)-len(loose)} of {len(states)} excerpts are unchanged" + ("" if loose else ". The captured values were not run again" if ran else ". Still current"))
         for at, state in loose.items():
             print(f"  {at}: {state}")
         if broken:
@@ -523,13 +649,17 @@ def main(argv=None):
         parser.error("Specify story.json, check, capture, film, library or configure")
     source = Path(args.story)
     story = json.loads(source.read_text(encoding="utf8"))
-    repo = evidence.Repo(args.repo, story["compare"]) if plain and isinstance(story, dict) and story.get("compare") else plain
-    data = compile_story(story, source.resolve().parent, repo)
+    repo = evidence.Repo(args.repo, story["compare"]) if plain and isinstance(story, dict) and "compare" in story else plain
+    notes = []
+    data = compile_story(story, source.resolve().parent, repo, notes)
     validate(data)
     if length(data, 1.2) > LONG:
         raise ValueError(f"This would run about {clock(length(data, 1.2))}. The limit is {clock(LONG)}")
     if checking:
         review(data)
+    for text in notes+doubts(data, repo):
+        print("Warning: "+text)
+    if checking:
         return
     profile = speech.settings(args.provider, args.voice, args.speed)
     if args.output:

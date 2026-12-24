@@ -1,7 +1,7 @@
 ---
 name: explain
 description: Explain a pull request, a diff, or how a repository or subsystem works, as a narrated interactive page or an MP4 video. Use for /explain, "walk me through this PR", "how does this codebase work", "make a video about this change", or to configure CodeLM narration.
-compatibility: Python 3.9+ and Git. Recorded narration needs Python 3.10-3.13. Video export needs Chrome and macOS or Linux.
+compatibility: Python 3.9+ and Git. Recorded narration needs Python 3.10-3.13. Video export and the contact sheet need Chrome, FFmpeg (included with Kokoro) and macOS or Linux.
 ---
 
 # CodeLM
@@ -30,7 +30,7 @@ For a small or obvious change, skip the walkthrough and say what changed in the 
 
 ## Write the story
 
-Write UTF-8 JSON outside the source tree. All walkthrough text is English, even when the chat is not.
+Keep `story.json`, a probe and its capture together in one work folder outside the source tree. All walkthrough text is English, even when the chat is not.
 
 ```json
 {"title":"Retry handling","compare":"main","evidence":"pytest tests/test_worker.py: 4 passed","omits":"The logging cleanup.",
@@ -41,28 +41,30 @@ Write UTF-8 JSON outside the source tree. All walkthrough text is English, even 
   "detail":{"why":"A customer ID would block real orders.","panes":[{"label":"Before","at":"base:worker.py:10","target":"add_points"}]}}]}
 ```
 
-- A scene shows one picture: `at` (up to 6 lines), `flow`, `recap`, `link`, `funnel` or `tickets`. Prefer a picture of behavior over a picture of code. The last three are in [references/pictures.md](references/pictures.md).
+- A scene shows one picture: `at` (up to 6 lines, best under 40 columns), `flow`, `recap`, `link`, `funnel` or `tickets`. Prefer a picture of behavior over a picture of code. The last three are in [references/pictures.md](references/pictures.md).
 - A beat is one cursor stop. `target` is text that appears exactly once in the picture. `say` is one spoken sentence, about 100 characters. `spoken` is an optional pronunciation of the same sentence.
-- `detail` holds the proof behind a click: `why`, and `panes` with a plain `label` and `at` (up to 40 lines). Add it wherever a careful reader would want to look.
+- `detail` holds the proof behind a click: `why`, and `panes` with a plain `label` and `at` (up to 40 lines). Add it wherever a careful reader would want to look. One beat may have its own `detail`.
+- `omits` is one sentence of up to 160 characters. It is required for a system, and when changed files are not shown.
+- `evidence` names what you ran and its result. A capture fills it in. Mention there anything you adapted to make a probe run.
 - `checks` is required, with up to three questions the viewer can answer, worst damage first. Kinds: `assumption`, `gap`, `untested`, `docs` (the documentation says something else). `why` says what you know and what happens if you are wrong. Use `[]` only when nothing is open.
 - `compare` marks a change story: `"main"` compares its merge base with the working tree, `"main..feature"` compares with that commit. It allows `base:path:lines` for old code. Without `compare` the story is about a system.
-- Outside Git, replace `at` with `source` and exact `code`, and write `revision` and `evidence` yourself.
+- Outside Git, replace `at` with `source` and exact `code`, and write `revision` and `evidence` yourself. Such a story counts as a change unless you add `"system": true`. A `flow` needs Git.
 
 Speak like a teammate to one colleague. Start with something a user would notice. Each sentence adds what the picture cannot say, so never read code aloud. Skip introductions, praise and summaries. Aim for one to two minutes.
 
 ## Check, then render
 
-1. `RENDER check story.json` reports every mistake at once. When clean, it prints each sentence beside its proof.
-2. Read that sheet as a skeptic. If you can start a subagent, give it only the sheet and ask: "Which sentence is not shown true by what is beside it?" Fix those sentences. One pass is enough.
+1. `RENDER check story.json` reports mistakes in all scenes together. When clean, it prints each sentence beside its proof.
+2. Read that sheet as a skeptic. If you can start a subagent, give it only the sheet and ask: "Which sentence is not shown true by what is beside it? Which word would a newcomer not know?" Fix those sentences. One pass is enough.
 3. `RENDER story.json` saves the page in the viewer's private library and prints its path. `RENDER story.json review.html` chooses the place. Existing files are never replaced.
-4. `RENDER film page.html sheet.png` makes one picture of every beat. Look at it once, and fix anything unclear.
+4. `RENDER film page.html sheet.png` makes one picture of every beat and of the closing card. Look at it once, and fix anything unclear. If it cannot run here, look at the page in a browser.
 
 Save tokens by cutting scenes. Never save them by skipping the capture or the second read.
 
 ## Deliver
 
 - Open the page beside the chat and stay linked to it: [references/session.md](references/session.md). Without a computer to run commands on, give the HTML as a file.
-- For a video, run `RENDER film page.html film.mp4`. Add `--scenes 1-2` for a part. A page with browser speech makes a silent film.
+- For a video, run `RENDER film page.html film.mp4`. Add `--scenes 1-2` for a part. A page made with `--provider system` uses the viewer's browser voice, so its film is silent.
 - Say in one sentence what it covers. Do not retell it in the chat. Mention that excerpts may be confidential.
 - Never upload, publish or attach it anywhere unless the user asked for that place.
 - If commands cannot run here, give the JSON and the exact render command, and say that no page was made.

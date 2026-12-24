@@ -82,9 +82,12 @@ nav{max-width:1280px}
 #sheet.read .line b{background:#f3efe4;color:#201f29;box-shadow:0 0 0 .1em #f3efe4}
 .line i{background:linear-gradient(#ff9d66,#ff9d66) no-repeat 0/var(--s,100%) 100%;box-shadow:none}
 .tree .line.node span{background:#201f2918;border-radius:.28em;padding:.1em .42em;margin-left:-.42em}
+#sheet.read.tree .line.node span{background:#f3efe41f}
 .line.fold{z-index:1}.line.fold span{background:var(--paper)!important;border-radius:.28em;box-shadow:0 0 0 .12em var(--paper),0 0 0 .2em #201f2955}
+#sheet.read .line.fold span{background:#1d1c26!important;box-shadow:0 0 0 .2em #f3efe455}
 .carry{z-index:2}.carry b+b{position:absolute;left:0;top:0}.carrying .holds b{visibility:hidden}
 .elbow{position:absolute;left:0;top:0;border:solid #201f2966;border-width:0 0 2px 2px;border-radius:0 0 0 .3em}
+#sheet.read .elbow{border-color:#f3efe466}
 #side{align-self:center;min-width:0}
 #side small{display:block;font:600 clamp(12px,1.35vw,26px) var(--mono);color:#ffbc95}
 #side strong{display:block;font-size:clamp(26px,3.9vw,76px);line-height:1.05;letter-spacing:-.045em;font-weight:650;margin:.22em 0 .26em}
@@ -92,7 +95,7 @@ nav{max-width:1280px}
 #side p{font-size:clamp(15px,1.85vw,36px);line-height:1.3;color:#d6d5dd;margin:.8em 0 1.1em}
 #side u{text-decoration:none;font-size:clamp(12px,1.15vw,22px);color:#8dd9d1}#side u.read{color:#ffbc95}
 #rail{grid-column:1/-1;display:flex;gap:8px}
-#rail button{flex:1 1 0;min-width:0;display:block;text-align:left;font-size:clamp(12px,1.25vw,24px);color:#8d8c99;padding:6px 0;overflow:hidden;text-overflow:ellipsis}
+#rail button{flex:1 1 0;min-width:0;display:block;text-align:left;font-size:clamp(12px,1.25vw,24px);color:#8d8c99;padding:6px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #rail button:before{content:"";display:block;width:100%;height:clamp(5px,.42vw,8px);border-radius:9px;margin-bottom:.5em;background:linear-gradient(var(--lilac),var(--lilac)) no-repeat 0/calc(var(--f,0)*100%) 100%,#33323e}
 #rail button.on{color:#faf9f8;font-weight:600}
 @media(max-width:660px){
@@ -100,14 +103,14 @@ nav{max-width:1280px}
  #side strong{font-size:27px;margin:0}#side small{font-size:12px}#side code,#side p,#side u{grid-column:1/-1;margin:3px 0 0}#side p{font-size:16px}
 #rail button{font-size:0;padding:10px 0}.flowing #speech{font-size:18px;min-height:4.4em}.flowing h1{font-size:14px}
 }
-#recap{display:grid;gap:clamp(6px,1.5vh,16px);width:min(100%,1080px);margin:0;padding:0;list-style:none;font-size:clamp(14px,min(1.75vw,3vh),32px)}
-#recap li{display:grid;grid-template-columns:1.3em minmax(4.6em,.55fr) 1.35fr 1fr;gap:.9em;align-items:baseline;opacity:.55;transition:opacity .25s}
+#recap{display:grid;grid-template-columns:1.3em max-content 1.35fr 1fr;gap:clamp(6px,1.5vh,16px) .9em;width:min(100%,54em);margin:0;padding:0;list-style:none;font-size:clamp(14px,min(1.75vw,3vh),32px)}
+#recap li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline;opacity:.75;transition:opacity .25s}
 #recap li.now{opacity:1}#recap li.now b{color:var(--lilac)}
-#recap span{color:#ffbc95;font:600 .8em var(--mono)}#recap b{font-size:1.18em;letter-spacing:-.025em}
-#recap code{font:.72em var(--mono);color:var(--sub);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#recap span{color:#ffbc95;font:600 max(12px,.8em) var(--mono)}#recap b{font-size:1.18em;letter-spacing:-.025em;padding-right:.9em}
+#recap code{font:max(12px,.72em) var(--mono);color:var(--sub);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .listing #visual{height:auto;flex:1 1 0;max-height:none}.listing #speech{min-height:3.1em}
 .listing h1{font-size:clamp(26px,min(3.6vw,6vh),60px)}
-@media(max-width:660px){#recap li{grid-template-columns:1.1em 5.2em 1fr;gap:.6em}#recap code{display:none}}
+@media(max-width:660px){#recap{grid-template-columns:1.1em max-content 1fr;column-gap:.6em}#recap b{padding-right:.2em}#recap code{display:none}}
 main.film nav,main.film #chips{display:none}main.film{padding-bottom:3.4vh}
 main.film #speech{font-size:30px;min-height:3em}main.film header{font-size:15px}
 #card{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:2.4vh;padding:0 8vw;background:radial-gradient(ellipse at 50% 47%,#232132 0%,#15151c 48%,#111115 78%)}
@@ -260,6 +263,8 @@ function paintLink(link){
 // A flow stage depends only on its number and the seconds since it began, so seeking backwards shows the same picture.
 const flowColor={text:[243,239,228],tree:[188,176,255],last:[159,224,210]}
 const paperOf=(stages,n)=>flowColor[n===stages.length-1?'last':stages[n].look]
+// Japanese, emoji and other wide characters take two columns. flow.py counts the same way.
+const columns=row=>[...row].reduce((n,c)=>n+(/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}/u.test(c)?2:1),0)
 const depthOf=row=>row.match(/^ */)[0].length
 const ease=(t,from,length)=>{const p=clamp((t-from)/length);return p*p*(3-2*p)}
 let sheet=null
@@ -287,7 +292,7 @@ function paintFlow(scene,n){
   stages.forEach((s,k)=>{
    const stop=element('button','',s.name)
    stop.setAttribute('aria-label',(k+1)+'. '+s.name)
-   stop.onclick=e=>{e.stopPropagation();pause();seek(own[k].start+1.3)}
+   stop.onclick=e=>{e.stopPropagation();if(e.detail)stop.blur();pause();seek(own[k].start+1.3)}
    rail.append(stop)
   })
   box.append(paper,side,rail);visual.append(box)
@@ -320,7 +325,7 @@ function paintFlow(scene,n){
  })
  let carry=null
  if(before){
-  const spot=(s)=>{const row=s.rows.findIndex(x=>x.includes(s.follow));return {row,col:s.rows[row].indexOf(s.follow)}}
+  const spot=(s)=>{const row=s.rows.findIndex(x=>x.includes(s.follow));return {row,col:columns(s.rows[row].slice(0,s.rows[row].indexOf(s.follow)))}}
   const a=spot(before),b=spot(now)
   const still=now.origin[b.row]===a.row&&before.rows[a.row].trim()===now.rows[b.row].trim()
   if(!still){
@@ -337,7 +342,7 @@ function paintFlow(scene,n){
 }
 function fitFlow(){
  if(!sheet)return
- const paper=$('sheet'),wide=Math.max(...sheet.stages.flatMap(s=>s.rows.map(r=>r.length))),tall=Math.max(...sheet.stages.map(s=>s.rows.length))
+ const paper=$('sheet'),wide=Math.max(...sheet.stages.flatMap(s=>s.rows.map(columns))),tall=Math.max(...sheet.stages.map(s=>s.rows.length))
  const inset=paper.clientWidth*.05
  let size=Math.min((paper.clientWidth-2*inset)/wide/.585,(paper.clientHeight*.92)/tall/1.42,innerWidth*.031)
  paper.style.fontSize=size+'px'
@@ -382,14 +387,15 @@ function drawFlow(t){
  const a=paperOf(stages,Math.max(0,n-1)),b=paperOf(stages,n),c=ease(t,.2,.3)
  $('sheet').style.setProperty('--paper','rgb('+a.map((v,k)=>Math.round(lerp(v,b[k],c)))+')')
  const p=ease(t,0,.26);$('side').style.opacity=p;$('side').style.transform='translateY('+(1-p)*12+'px)'
- ;[...$('rail').children].forEach((s,k)=>{s.classList.toggle('on',k===n);s.style.setProperty('--f',k<n?1:k>n?0:clamp(t/sheet.own[n].duration))})
+ ;[...$('rail').children].forEach((s,k)=>{s.classList.toggle('on',k===n);s.style.setProperty('--f',k<n?1:k>n?0:clamp(elapsed/sheet.own[n].duration));s.setAttribute('aria-current',k===n?'step':'false')})
 }
 function paintRecap(stages){
  const list=element('ol','')
  list.id='recap'
  stages.forEach((s,n)=>{
   const row=element('li','')
-  row.append(element('span','',n+1),element('b','',s.name),element('i','',s.does),element('code','',s.source))
+  row.append(element('span','',n+1),element('b','',s.name),element('i','',s.does),element('code','',s.source.length>34?s.source.replace(/^.*\//,''):s.source))
+  row.lastChild.title=s.source
   row.children[2].style.fontStyle='normal'
   list.append(row)
  })
@@ -442,6 +448,12 @@ function fit(){
   const cols=Number(dots.style.getPropertyValue('--cols')),rows=Math.ceil(dots.children.length/cols)
   dots.style.maxWidth=visual.clientHeight*.9*cols*.75/rows+'px'
  }
+ const recap=$('recap')
+ if(recap){
+  recap.style.fontSize=''
+  let size=parseFloat(getComputedStyle(recap).fontSize)
+  while(size>12&&recap.offsetHeight>visual.clientHeight)recap.style.fontSize=--size+'px'
+ }
  const pre=visual.querySelector('pre')
  if(!pre)return
  pre.style.fontSize=''
@@ -458,7 +470,7 @@ async function post(name,body){
 }
 function where(){
  const b=beats[current]
- return {walkthrough:data.title,scene:b.index+1,scenes:data.scenes.length,heading:b.scene.title,
+ return {walkthrough:data.title,compare:data.compare,scene:b.index+1,scenes:data.scenes.length,heading:b.scene.title,
   beat:b.scene.beats.indexOf(b.beat)+1,caption:b.beat.say,pointing_at:b.beat.target,source:b.scene.source,
   ...(b.scene.flow?{stage:b.scene.flow[b.scene.beats.indexOf(b.beat)].name,source:b.scene.flow[b.scene.beats.indexOf(b.beat)].source}:{}),
   playing:active,clicked:touched,
@@ -498,7 +510,7 @@ data.scenes.forEach((scene,index)=>{
  bars.push({base,duration:total-base,fill})
 })
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
-let current=-1,elapsed=0,active=false,last=0,frame,from,to,target,motions=[]
+let current=-1,elapsed=0,active=false,last=0,frame,from,to,rest,target,motions=[]
 let sound=true,serial=0,utterance=null
 const paces=[1,1.25,1.5]
 let pace=1
@@ -557,10 +569,25 @@ function speak(){
  msg.onerror=()=>{if(id===serial){utterance=null;sound=false;notice()}}
  synth.speak(msg)
 }
+// After pointing, the cursor steps to the empty end of the line, so that it covers no text.
+function aside(){
+ const name=target.closest('#recap b'),line=name||target.closest('.line,.row')
+ if(!line)return null
+ const box=x=>{const range=document.createRange();range.selectNodeContents(x);return range.getBoundingClientRect()}
+ const w=cursor.offsetWidth,h=w*38/32,r=box(line),y=r.top+(r.height-h)/2
+ if(name)return [r.right+w*.2,y]
+ const near=[...line.parentNode.querySelectorAll('.line,.row')].filter(x=>x.style.visibility!=='hidden').map(box).filter(b=>b.width&&b.bottom>y+3&&b.top<y+h-3)
+ const x=Math.max(...near.map(b=>b.right))+w*.4
+ return x+w>(sheet?$('sheet').getBoundingClientRect().right+4:innerWidth-8)?null:[x,y]
+}
 function moveTarget(){
+ // Measure the scene at rest, not while the camera is still inside it.
+ visual.style.transition=visual.style.transform='none'
  fit()
  const r=target.getBoundingClientRect()
  to=sheet?[r.right-2,r.bottom-2]:[r.left+r.width*.65,r.bottom-(target.tagName==="MARK"?2:r.height*.21)]
+ rest=aside()||[to[0]+(to[0]>innerWidth*.8?-15:15),to[1]+14]
+ visual.style.transition=visual.style.transform=''
 }
 function show(n,offset=0){
  const b=beats[n],scene=b.scene,beat=b.beat
@@ -627,10 +654,9 @@ function draw(){
  const b=beats[current],t=b.start+elapsed
  const p=reduced?1:clamp((elapsed-.03)/.42)
  const q=p*p*(3-2*p)
- const drift=reduced?0:clamp((elapsed-1.3)/1.1)
+ const drift=reduced?1:clamp((elapsed-1.3)/1.1)
  const away=drift*drift*(3-2*drift)
- const dx=to[0]>innerWidth*.8?-1:1
- cursor.style.transform='translate('+(lerp(from[0],to[0],q)+dx*away*15)+'px,'+(lerp(from[1],to[1],q)-Math.sin(p*Math.PI)*24+away*14)+'px)'
+ cursor.style.transform='translate('+lerp(lerp(from[0],to[0],q),rest[0],away)+'px,'+(lerp(lerp(from[1],to[1],q),rest[1],away)-Math.sin(p*Math.PI)*24)+'px)'
  const clicked=p===1||(!active&&elapsed===0)
  if(b.scene.tickets){
   $('pair').classList.toggle('done',!!b.scene.resolved&&(clicked||b.beat!==b.scene.beats[0]))
@@ -645,6 +671,7 @@ function draw(){
  for(const a of motions)a.currentTime=elapsed*1000
  for(const bar of bars)bar.fill.style.transform='scaleX('+clamp((t-bar.base)/bar.duration)+')'
  $('seek').value=Math.round(t/total*10000)
+ $('seek').setAttribute('aria-valuetext',clock(t)+' of '+clock(total))
  $('time').textContent=clock(t)+' / '+clock(total)
 }
 function controls(){
@@ -699,7 +726,7 @@ function toggle(){
  if(current===beats.length-1&&elapsed>=beats[current].duration-.001)seek(0)
  if(player)player.play().catch(err=>{
   if(err.name==='AbortError')return
-  pause();notice('Open this file in a browser with audio support.')
+  pause();notice(err.name==='NotAllowedError'?'Press play to start with sound.':'Open this file in a browser with audio support.')
  })
  if(current===0&&elapsed===0)from=[innerWidth*.49,innerHeight*.62]
  active=true;last=performance.now();voiceWait=0
@@ -715,7 +742,7 @@ function seek(t){
 }
 // Looking inside happens on the stage itself: the camera moves into what was clicked and back out.
 const inside=$('inside'),behind=[heading,visual,$('speech'),$('chips')]
-let resume=false,layer=null,page=0,motion=null
+let resume=false,layer=null,page=0,motion=null,opener=null
 function focusPoint(x,y){
  const v=visual.getBoundingClientRect(),s=$('stage').getBoundingClientRect()
  visual.style.transformOrigin=(x-v.left)+'px '+(y-v.top)+'px'
@@ -726,7 +753,8 @@ let extra=null
 const proof=b=>b.beat.detail||b.scene.detail
 const shown=()=>extra||proof(beats[current])
 function dive(kind,n,at){
- if(!layer){resume=active;pause()}
+ // Only a keyboard user gets the focus back. After a mouse click Space should play, not open this again.
+ if(!layer){resume=active;pause();opener=document.querySelector('button:focus-visible')}
  const r=visual.getBoundingClientRect()
  focusPoint(...at||[r.left+r.width/2,r.top+r.height/2])
  layer=kind
@@ -742,6 +770,8 @@ function surface(){
  layer=extra=null
  $('stage').classList.remove('dived')
  behind.forEach(x=>{x.inert=false})
+ if(opener?.isConnected)opener.focus({preventScroll:true})
+ opener=null
  inside.inert=true
  tell()
  motion?.cancel()
@@ -851,7 +881,6 @@ function checkUI(){
 // Words belong in the chat. The page only passes on what was chosen here.
 async function settle(){
  back()
- if(!answers.some(Boolean))return
  const wrong=answers.flatMap((a,n)=>a===verdicts[1][1]?[n+1]:[])
  const sent=await post('answers',{answers:data.checks.map((c,n)=>({point:n+1,verdict:answers[n]||'open',ask:c.ask,source:c.source}))})
  $('handoff').textContent=sent?'Sent to the chat':wrong.length?'Tell the agent in the chat: point '+wrong.join(' and ')+(data.system?' needs a closer look':' is not right'):''
@@ -928,7 +957,9 @@ checkUI();scopeUI();audioUI();setPace(pace);controls();show(0)
 const film={opening:1.8,closing:0,born:new Map(),card:null}
 function filmStart(){
  document.querySelector('main').classList.add('film')
- film.closing=data.checks.length||data.omits?6.5:3
+ // Four words a second is enough to read the questions once.
+ const words=[...data.checks.map(c=>c.ask),data.omits||''].join(' ').split(/\s+/).length
+ film.closing=data.checks.length||data.omits?Math.max(6.5,1.5+words/4):3
  notice=()=>{}
  active=true;sound=false
  fit();moveTarget()

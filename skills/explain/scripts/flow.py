@@ -1,13 +1,21 @@
 """Turn captured states into the rows of a flow scene and a plan of how each row moves."""
 from collections import Counter
 import re
+import unicodedata
 
 import evidence
 
 WIDE, TALL = 40, 10
 HOLD = 3.2          # Seconds a stage stays at least, so the change can be seen.
 FULL = 200          # Lines kept behind a click.
+LABELS = ("Full value", "How it was made", "How it was captured")
+MOST = 20000        # Characters kept there.
 STAGE = {"name", "does", "at", "say", "spoken", "mark", "target", "follow", "state", "rows", "look", "text", "why"}
+
+
+def columns(text):
+    """Japanese, emoji and other wide characters take two columns."""
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
 
 
 def words(row):
@@ -52,19 +60,19 @@ def plan(old, new):
 
 def cut(row, keep=()):
     """Shorten a long row at word boundaries around the value the viewer must see."""
-    if len(row) <= WIDE:
+    if columns(row) <= WIDE:
         return row
     lead = row[:len(row)-len(row.lstrip())]
     body = row.strip()
     key = next((k for k in keep if k and k in body), "")
     a = body.find(key)
     b = a+len(key)
-    if len(lead)+len(key)+2 > WIDE:
+    if len(lead)+columns(key)+2 > WIDE:
         raise ValueError(f"{key or body[:20]!r} does not fit in {WIDE} columns. Follow a shorter value or indent less")
     spans = [m.span() for m in re.finditer(r"\S+", body)]
 
     def room(x, y):
-        return len(lead)+(x > 0)+(y-x)+(y < len(body)) <= WIDE
+        return len(lead)+(x > 0)+columns(body[x:y])+(y < len(body)) <= WIDE
     for x, _ in spans:
         if x < a and room(x, b):
             a = x
@@ -73,7 +81,9 @@ def cut(row, keep=()):
         if y > b and room(a, y):
             b = y
     if a == b:              # One word longer than the picture.
-        b = WIDE-len(lead)-1
+        a = b = 0
+        while room(0, b+1):
+            b += 1
     return lead+("…" if a else "")+body[a:b]+("…" if b < len(body) else "")
 
 
@@ -94,15 +104,10 @@ def pick(lines, rows):
     return out+(["…"] if last < len(lines) else [])
 
 
-def shift(lines):
-    """Drop the indentation every line shares."""
-    margin = min((len(x)-len(x.lstrip()) for x in lines if x.strip()), default=0)
-    return [x[margin:].rstrip() for x in lines]
-
-
 def clip(text):
     lines = text.split("\n")
-    return "\n".join(lines[:FULL]+([f"… {len(lines)-FULL} more lines"] if len(lines) > FULL else []))
+    text = "\n".join(lines[:FULL]+([f"… {len(lines)-FULL} more lines"] if len(lines) > FULL else []))
+    return text if len(text) <= MOST else text[:MOST]+"\n… cut here"
 
 
 def text_of(stage, key, most, optional=False):
@@ -136,13 +141,13 @@ def one(stage, flow, run, before, repo):
         evidence.refuse_secrets("text", full)
     else:
         states = run["states"] if run else {}
-        key = stage.get("state", name)
+        key = text_of(stage, "state", 200, optional=True) or name
         if key not in states:
             have = f"It has: {', '.join(states)}. Set \"state\"" if run else 'Add "run" to the flow, or "text" if this stage was not run'
             raise ValueError(f"there is no state {key!r}. {have}")
         full = states[key]
-    lines = shift(full.rstrip().split("\n"))
-    rows = pick(lines, stage["rows"]) if "rows" in stage else lines
+    lines = evidence.dedent(full.rstrip())
+    rows = pick(lines, text_of(stage, "rows", 80)) if "rows" in stage else lines
     if len(rows) > TALL:
         raise ValueError(f'{len(rows)} rows, but the picture holds {TALL}. Set "rows", or print less in the probe')
     follow = stage.get("follow", flow.get("follow"))
@@ -175,11 +180,11 @@ def one(stage, flow, run, before, repo):
                 rows=rows, origin=origin, fate=fate, follow=follow, target=target)
     panes = [code]
     if lines != rows:
-        panes.append(dict(label="Full value", source=f"{name} · {len(lines)} lines", code=clip("\n".join(lines))))
+        panes.append(dict(label=LABELS[0], source=f"{name} · {len(lines)} lines", code=clip("\n".join(lines))))
     if "text" in stage:
-        panes.append(dict(label="How it was made", source="not run", code="This stage was not run.\nIts value was read from the code."))
+        panes.append(dict(label=LABELS[1], source="not run", code="This stage was not run.\nIts value was read from the code."))
     else:
-        panes.append(dict(label="How it was captured", source=f"exit 0 · {(run['commit'] or 'no commit')[:7]}",
+        panes.append(dict(label=LABELS[2], source=f"exit 0 · {(run['commit'] or 'no commit')[:7]}",
                           code=clip("$ "+run["command"]+("\n\n"+run["probe"]["text"].rstrip() if run.get("probe") else ""))))
     detail = dict(panes=panes, **({"why": text_of(stage, "why", 300)} if "why" in stage else {}))
     beat = dict(target=target or follow, say=stage["say"], hold=HOLD, detail=detail)

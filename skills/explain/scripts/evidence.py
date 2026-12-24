@@ -8,10 +8,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 
 MARKER = "@@codelm "
+SETTINGS = (".exe", ".ini", ".cfg", ".toml", ".json", ".yml", ".yaml", ".env")
 AT = re.compile(r"(?:(base):)?([^:]+):(\d+)(?:-(\d+))?")
 # Only shapes that are almost never test data. This is a safety net, not a scanner.
 SECRETS = [
@@ -20,6 +23,8 @@ SECRETS = [
     ("a GitHub token", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{40,})"),
     ("an API key", r"\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{20,}"),
     ("a Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    ("a Stripe key", r"\b[sr]k_live_[A-Za-z0-9]{16,}"),
+    ("a GitLab token", r"\bglpat-[\w-]{20,}"),
     ("a Google key", r"\bAIza[0-9A-Za-z_-]{35}\b"),
     ("a signed token", r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}"),
 ]
@@ -60,7 +65,9 @@ class Repo:
         self.root = Path(top.strip())
         self.base = self.head = None
         self.compare = compare
-        if compare:
+        if compare is not None:
+            if not isinstance(compare, str) or not compare:
+                raise ValueError('compare is a branch or commit, for example "main" or "main..feature"')
             left, _, right = compare.partition("..")
             right = right.strip(".")
             for name in filter(None, (left, right)):
@@ -94,6 +101,9 @@ class Repo:
             text = git(self.root, "show", f"{commit}:{path}", check=False)
             if text is None:
                 raise ValueError(f"{path} does not exist " + ("before this change" if base else "in " + commit[:7]))
+            # Git also prints folder listings and link targets, which are not lines of a file.
+            if not (git(self.root, "ls-tree", commit, "--", path) or "").startswith("100"):
+                raise ValueError(f"{path} is not a file in {commit[:7]}")
         else:
             if path not in self.files:
                 if git(self.root, "check-ignore", "-q", "--", path, check=False) is not None:
@@ -104,7 +114,7 @@ class Repo:
             real = (self.root/path).resolve()
             if self.root.resolve() not in real.parents or not real.is_file():
                 raise ValueError(f"{path} is not a file inside this repository")
-            text = real.read_text(encoding="utf8", errors="replace")
+            text = real.read_bytes().decode("utf8", errors="replace")
         self._texts[key] = text
         return text
 
@@ -115,7 +125,7 @@ class Repo:
             raise ValueError(f"at should look like src/app.py:12-15, not {at!r}")
         base, path, first, last = found[1], found[2], int(found[3]), int(found[4] or found[3])
         if base and not self.base:
-            raise ValueError("base: needs compare in the story, for example \"compare\": \"main\"")
+            raise ValueError('base: shows old code, so it needs compare in the story, for example "compare": "main"')
         lines = self.read(path, bool(base)).split("\n")
         if lines and not lines[-1]:
             lines.pop()
@@ -163,7 +173,17 @@ class Repo:
             names += git(self.root, "diff", "--name-only", "-z", "HEAD").split("\0")
         else:
             names += git(self.root, "ls-files", "-z", "--cached").split("\0")
-        return {name: self.digest(name) for name in sorted(set(filter(None, names)))}
+        names = sorted(set(filter(None, names)))
+        # One git process for all files. Git would misread these few names in a list, so they go one by one.
+        plain = [n for n in names if (self.root/n).is_file() and "\n" not in n and not n.startswith('"')]
+        done = subprocess.run(["git", "-C", str(self.root), "hash-object", "--stdin-paths"], capture_output=True,
+                              input="".join(n+"\n" for n in plain).encode("utf8", "surrogateescape"))
+        found = dict(zip(plain, done.stdout.decode().split())) if not done.returncode else {}
+        return {name: found.get(name) or self.digest(name) for name in names}
+
+    def real(self, path):
+        """The file behind a symbolic link, because Git stores only the link itself."""
+        return path if self.head else rel(self.root/path, self) or path
 
     def digest(self, path):
         if self.head:
@@ -197,6 +217,13 @@ class Repo:
         return self.common.name
 
 
+def dedent(text):
+    """Drop the indentation every line shares."""
+    lines = text.split("\n")
+    margin = min((len(x)-len(x.lstrip()) for x in lines if x.strip()), default=0)
+    return [x[margin:].rstrip() for x in lines]
+
+
 def explain_count(target, at, code):
     count = code.count(target)
     if not count:
@@ -211,14 +238,24 @@ def capture(out, command, probe=None, repo=None):
     repo = repo or Repo()
     if not command:
         raise ValueError("Say what to run after --, for example: capture run.json -- python3 probe.py")
+    out = Path(out)
+    if out.is_symlink() or out.exists() and not is_run(out):
+        raise ValueError(f"{out} exists and is not a capture. Choose a new output filename")
+    if not out.resolve().parent.is_dir():
+        raise ValueError("Output folder does not exist")
     if probe is None:
-        # The probe is usually one of the arguments.
-        probe = next((x for x in command if Path(x).is_file() and Path(x).suffix), None)
+        # The probe is usually one of the arguments. A suffix such as .13 belongs to python3.13.
+        probe = next((x for x in command if Path(x).is_file() and re.fullmatch(r"\.[A-Za-z]\w*", Path(x).suffix)
+                      and Path(x).suffix.lower() not in SETTINGS), None)
+    source = Path(probe).read_text(encoding="utf8", errors="replace") if probe else None
     before = repo.dirty()
-    done = subprocess.run(command, stdout=subprocess.PIPE, cwd=os.getcwd())
-    if done.returncode:
-        raise ValueError(f"The command ended with exit code {done.returncode}. No capture was written")
-    text = done.stdout.decode("utf8", errors="replace").replace("\r\n", "\n")
+    # A file instead of a pipe, so a server that the probe leaves behind cannot hold this command open.
+    with tempfile.TemporaryFile() as printed:
+        code = subprocess.run(command, stdout=printed).returncode
+        if code:
+            raise ValueError(f"The command ended with exit code {code}. No capture was written")
+        printed.seek(0)
+        text = printed.read().decode("utf8", errors="replace").replace("\r\n", "\n")
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text).expandtabs(4)
     states = {}
     for part in ("\n" + text).split("\n" + MARKER)[1:]:
@@ -230,18 +267,34 @@ def capture(out, command, probe=None, repo=None):
             raise ValueError(f"The state {name.strip()!r} is empty")
     if not states:
         raise ValueError(f"The run printed no states. Before each one print a line such as: {MARKER}Parse")
-    # Reading a file while it changes would mix two versions.
-    if {k: v for k, v in repo.dirty().items() if k != rel(out, repo)} != {k: v for k, v in before.items() if k != rel(out, repo)}:
-        print("Note: the run changed files in the repository", file=sys.stderr)
-    record = dict(command=tidy(" ".join(command), repo), exit=0, commit=repo.commit, dirty=repo.dirty(), states=states)
+    if repo.dirty() != before:
+        print("Note: files in the repository changed during the run", file=sys.stderr)
+    # The versions from before the run, so that an edit made meanwhile also counts as a change.
+    record = dict(command=tidy(shlex.join(command), repo), exit=0, commit=repo.commit, dirty=before, states=states)
     if probe:
-        record["probe"] = dict(name=Path(probe).name, text=tidy(Path(probe).read_text(encoding="utf8"), repo))
+        record["probe"] = dict(name=Path(probe).name, text=tidy(source, repo))
         refuse_secrets(Path(probe).name, record["probe"]["text"])
     refuse_secrets("The command", record["command"])
     for name, body in states.items():
         refuse_secrets(f"State {name}", body)
-    Path(out).write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    out.write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     return record
+
+
+def is_run(path):
+    """Only an earlier capture may be replaced."""
+    try:
+        return valid_run(json.loads(Path(path).read_text(encoding="utf8")))
+    except (ValueError, OSError):
+        return False
+
+
+def valid_run(run):
+    kinds = dict(states=dict, dirty=dict, command=str, commit=(str, type(None)), probe=(dict, type(None)))
+    return (isinstance(run, dict) and {"states", "dirty", "command", "commit"} <= set(run)
+            and all(isinstance(run.get(key), kind) for key, kind in kinds.items())
+            and all(isinstance(x, str) for x in run["states"].values())
+            and isinstance((run.get("probe") or {"text": ""}).get("text"), str))
 
 
 def rel(path, repo):
@@ -254,7 +307,10 @@ def rel(path, repo):
 def tidy(text, repo):
     """Leave the machine's own folders out of what is shared."""
     for folder, name in [(str(repo.root.resolve()), "."), (str(repo.root), "."), (str(Path.home().resolve()), "~"), (str(Path.home()), "~")]:
-        text = text.replace(folder, name)
+        if folder != "/":
+            # A sibling such as /app-old keeps its name. A folder as short as /app must also start the path.
+            start = r"(?<![\w.-])" if folder.count("/") == 1 else ""
+            text = re.sub(start+re.escape(folder)+r"(?![\w-]|\.\w)", lambda _: name, text)
     return text
 
 
@@ -262,11 +318,20 @@ def stale(record, paths, repo):
     """Files that changed after the run was recorded."""
     found = []
     for path in sorted(paths):
-        then = record["dirty"][path] if path in record["dirty"] else \
-            (git(repo.root, "rev-parse", f"{record['commit']}:{path}", check=False) or "").strip()
-        if then != repo.digest(path):
+        real = repo.real(path)
+        then = record["dirty"][real] if real in record["dirty"] else \
+            (git(repo.root, "rev-parse", f"{record['commit']}:{real}", check=False) or "").strip()
+        if then != repo.digest(real):
             found.append(path)
     return found
+
+
+def touched(record, repo):
+    """Every file that differs from the time of the run, quoted or not."""
+    if not record["commit"]:
+        return []
+    names = git(repo.root, "diff", "--name-only", "-z", record["commit"], *([repo.head] if repo.head else []), check=False) or ""
+    return stale(record, set(filter(None, names.split("\0"))) | set(record["dirty"]) | set(repo.dirty()), repo)
 
 
 def path_of(at):

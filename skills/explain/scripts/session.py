@@ -1,9 +1,12 @@
 """Connect an open CodeLM page to the agent: read where the reviewer is, move the page, wait for answers."""
 import argparse
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import secrets
+import select
+import socket
 import subprocess
 import sys
 import threading
@@ -16,6 +19,7 @@ import evidence
 import render
 
 IDLE = 3 * 3600
+OFF, ON = "\nconst live=false\n", "\nconst live=true\n"    # A whole line, so quoted code never matches.
 
 
 class Session:
@@ -63,13 +67,15 @@ def handler(session):
                 text = session.page.read_text(encoding="utf8")
                 # A saved page may not connect anywhere. A served one may reach only this session.
                 text = text.replace("default-src 'none'", "default-src 'none'; connect-src 'self'", 1)
-                self.reply(text.replace("const live=false", "const live=true", 1).encode(), kind="text/html")
+                self.reply(text.replace(OFF, ON, 1).encode(), kind="text/html")
             elif name == "state":
                 with session.changed:
                     self.reply(dict(open=session.pages > 0, state=session.state))
             elif name == "wait":
                 with session.changed:
                     session.changed.wait_for(lambda: session.answers, 20)
+                    if self.gone():
+                        return          # The agent stopped waiting. Keep the answers for its next call.
                     found, session.answers = session.answers, []
                 try:
                     self.reply(found)
@@ -80,6 +86,14 @@ def handler(session):
                 self.events()
             elif name is not None:
                 self.reply({"error": "Not found"}, 404)
+
+        def gone(self):
+            """Has the other side hung up while this request was waiting?"""
+            try:
+                ready, _, _ = select.select([self.connection], [], [], 0)
+                return bool(ready) and not self.connection.recv(1, socket.MSG_PEEK)
+            except (OSError, ValueError):
+                return True
 
         def events(self):
             self.send_response(200)
@@ -149,7 +163,7 @@ def handler(session):
 
 def page_file(name):
     path = Path(name).resolve()
-    if not path.is_file() or "const live=false" not in path.read_text(encoding="utf8"):
+    if not path.is_file() or OFF not in path.read_text(encoding="utf8"):
         raise ValueError("Choose an HTML file made by the current CodeLM renderer")
     return path
 
@@ -191,7 +205,7 @@ def call(url, name, body=None):
             return json.load(response)
     except HTTPError as exc:
         raise ValueError(json.load(exc).get("error", "Request failed")) from None
-    except URLError:
+    except (URLError, HTTPException, ConnectionError):
         raise ValueError("This walkthrough is closed. Run open again") from None
 
 
@@ -232,12 +246,17 @@ def main():
         serve(args.page)
         return
     if args.name == "show":
+        scenes = (call(args.url, "state")["state"] or {}).get("scenes")
+        if scenes and not 1 <= args.scene <= scenes:
+            raise ValueError(f"--scene goes from 1 to {scenes}")
         result = call(args.url, "command", dict(do="show", scene=args.scene, beat=args.beat,
                                                 pane=args.pane, play=args.play))
     elif args.name == "reveal":
         detail = json.loads(Path(args.detail).read_text(encoding="utf8"))
+        # The page knows which change it explains, so base: works here too.
+        compare = (call(args.url, "state")["state"] or {}).get("compare")
         try:
-            repo = evidence.Repo()
+            repo = evidence.Repo(compare=compare)
         except ValueError:
             repo = None
         detail = render.fill_detail(detail, repo)

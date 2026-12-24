@@ -33,7 +33,7 @@ def settings(provider=None, voice=None, speed=None, save=False):
     if not isinstance(config, dict):
         raise ValueError("Expected a CodeLM config object")
     provider = provider or config.get("provider", "kokoro")
-    if provider not in DEFAULTS:
+    if not isinstance(provider, str) or provider not in DEFAULTS:
         raise ValueError("Choose kokoro, system or elevenlabs")
     profile = config.get(provider, {})
     if not isinstance(profile, dict):

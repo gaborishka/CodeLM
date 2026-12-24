@@ -53,7 +53,8 @@ class Chrome:
         theirs, self.send = os.pipe()
         self.take, back = os.pipe()
 
-        flags = ["--headless=new", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
+        # Without the compositor flag a screenshot now and then misses a layer, and the cursor blinks in the film.
+        flags = ["--headless=new", "--run-all-compositor-stages-before-draw", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
                  "--disable-extensions", "--disable-background-networking", "--disable-sync", "--mute-audio",
                  "--hide-scrollbars", "--force-color-profile=srgb", f"--user-data-dir={self.folder}", "about:blank"]
         if hasattr(os, "geteuid") and os.geteuid() == 0:
@@ -191,6 +192,8 @@ def sheet(exe, ffmpeg, page, out, folder, scenes):
         beats, spans = spans_of(chrome)
         part = chosen(scenes, spans)
         marks = [end-.05 for _, start, end in beats if not part or part[0] <= start < part[1]]
+        if not part:
+            marks.append(info["total"]+1)       # The closing card, with the open questions.
         for n, mark in enumerate(marks):
             # Two frames, so that transitions have started and then finished.
             chrome.js(f"filmFrame({info['opening']+mark-1});filmFrame({info['opening']+mark-.99});filmFrame({info['opening']+mark})")
@@ -199,7 +202,8 @@ def sheet(exe, ffmpeg, page, out, folder, scenes):
         chrome.close()
     columns = 2 if len(marks) < 7 else 3
     subprocess.run([ffmpeg, "-v", "error", "-i", str(folder/"%05d.jpg"), "-frames:v", "1", "-update", "1", "-vf",
-                    f"scale=800:-1,tile={columns}x{-(-len(marks)//columns)}:padding=8:color=0x333333", str(out)], check=True)
+                    f"scale=800:-1,tile={columns}x{-(-len(marks)//columns)}:padding=8:color=0x333333", str(folder/"sheet.png")], check=True)
+    shutil.copyfile(folder/"sheet.png", out)
     print(f"Created {out} · {len(marks)} pictures")
 
 
@@ -247,6 +251,8 @@ def video(exe, ffmpeg, page, out, folder, scenes):
         finally:
             chrome.close()
 
+    if not audio:
+        print("The film will be silent, because this page uses the voice of the browser. Render with Kokoro to record one")
     print(f"Filming {count} frames with {workers} windows", file=sys.stderr)
     with ThreadPoolExecutor(workers) as pool:
         jobs = [pool.submit(film, k) for k in range(workers)]
@@ -271,8 +277,6 @@ def video(exe, ffmpeg, page, out, folder, scenes):
     subprocess.run(command, check=True)
     shutil.copyfile(folder/"film.mp4", out)
     megabytes = out.stat().st_size/1e6
-    print(f"Created {out} · {int(seconds)//60}:{int(seconds)%60:02d} · {megabytes:.1f} MB · 1920x1080")
-    if not audio:
-        print("The film is silent, because this page uses the voice of the browser. Render with Kokoro to record one")
+    print(f"Created {out} · {int(seconds)//60}:{int(seconds)%60:02d} · {megabytes:.1f} MB · 1920x1080" + ("" if part else " · with the opening and closing cards"))
     if megabytes > 10:
         print("Warning: GitHub accepts videos up to 10 MB on free plans. Try --scenes 1-2")

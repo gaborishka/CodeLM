@@ -110,6 +110,11 @@ class RowTests(TestCase):
         self.assertTrue(short.startswith("  …") and short.endswith("…"))
         self.assertLessEqual(len(flow.cut("x"*200)), flow.WIDE)
 
+    def test_wide_characters_take_two_columns(self):
+        self.assertEqual(flow.columns("日本 a"), 6)
+        for row in ("注文"*30, "id 7 "+"注文 "*20):
+            self.assertLessEqual(flow.columns(flow.cut(row, (None, "id 7"))), flow.WIDE)
+
     def test_rows_show_gaps(self):
         self.assertEqual(flow.pick(list("abcdef"), "1-2,5"), ["a", "b", "…", "e", "…"])
         for bad in ("3-2", "0", "9", "2,1", "x"):

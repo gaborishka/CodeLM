@@ -9,7 +9,7 @@
    - The smallest change that explains the fix.
    - One rejected alternative or failure.
    - The test that proves it, or the gap.
-5. For a large change, choose the one to three behaviors that would hurt most if wrong. Put the rest in `omits`. The renderer lists changed files that no scene quotes, and the page shows that count.
+5. For a large change, choose the one to three behaviors that would hurt most if wrong. Put the rest in `omits`. The renderer lists changed files that no scene quotes, and the page shows that count. A file quoted only in `checks` counts as not shown.
 
 Use a `flow` (see [system.md](system.md)) only when a value now travels a different way.
 

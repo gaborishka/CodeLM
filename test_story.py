@@ -61,6 +61,62 @@ class StoryTests(TestCase):
         self.assertIn('Scene 1: ', str(caught.exception))
         self.assertIn("Scene 2: Set from", str(caught.exception))
 
+    def compiled(self, change, repo=evidence.Repo(ROOT)):
+        story = deepcopy(self.source)
+        change(story)
+        data = render.compile_story(story, ROOT/'examples', repo)
+        render.validate(data)
+        return data
+
+    def test_one_check_shows_every_problem(self):
+        def spoil(story):
+            story['scenes'][1]['at'] = 'nope.py:1'
+            story['scenes'][1]['detail']['panes'][0]['at'] = 'examples/bonus.py:1-99'
+            story['scenes'][2]['beats'][0].pop('say')
+            story['scenes'][3]['beats'][0]['target'] = 'NOPE'
+            story['checks'][0]['kind'] = 'nope'
+        with self.assertRaises(ValueError) as caught:
+            self.compiled(spoil)
+        for part in ('Scene 2: nope.py is not', 'Scene 2: Now: ', 'Scene 3: Missing text in say',
+                     "Scene 4: 'NOPE' is not in examples/bonus.py:22-23", 'Check 1: Choose assumption'):
+            self.assertIn(part, str(caught.exception))
+
+    def test_misspelled_fields_are_refused(self):
+        for change in (lambda s: s.update(chekcs=[]), lambda s: s['scenes'][1].update(detial={}),
+                       lambda s: s['scenes'][1]['beats'][0].update(spken='x'), lambda s: s['scenes'][1]['detail'].update(wy='x'),
+                       lambda s: s['scenes'][1]['detail']['panes'][0].update(form='x'), lambda s: s['checks'][0].update(link='x')):
+            with self.assertRaisesRegex(ValueError, 'unknown field'):
+                self.compiled(change)
+
+    def test_wrong_types_are_explained(self):
+        for value in (5, None, 'x', [], [5], {}, {'a': 5}):
+            for change in (lambda s: s.update(scenes=value), lambda s: s['scenes'].append(value), lambda s: s.update(checks=[value]),
+                           lambda s: s['scenes'][1].update(beats=value), lambda s: s['scenes'][1].update(detail=value),
+                           lambda s: s['scenes'][1]['detail'].update(panes=value), lambda s: s['scenes'][1].update(at=value),
+                           lambda s: s['scenes'].append(dict(title='F', flow=value)), lambda s: s.update(title=[value], lang=value)):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    self.compiled(change)
+
+    def test_proof_behind_one_line_is_quoted_too(self):
+        def put(at):
+            return lambda s: s['scenes'][1]['beats'][0].update(detail=dict(panes=[dict(label='Here', at=at)]))
+        beat = self.compiled(put('examples/bonus.py:31'))['scenes'][1]['beats'][0]
+        self.assertIn('db', beat['detail']['panes'][0]['code'])
+        with self.assertRaisesRegex(ValueError, 'nope.py is not in this repository'):
+            self.compiled(put('nope.py:999'))
+
+    def test_the_author_says_what_a_story_without_git_is(self):
+        story = dict(title='Old', revision='1', evidence='Not run', checks=[], system=True, scenes=[
+            dict(title='Line', source='a.py · 1', code='x = 1', beats=[dict(target='x', say='One.')])])
+        with self.assertRaisesRegex(ValueError, 'omits'):
+            render.compile_story(story, ROOT, None)
+        self.assertTrue(render.compile_story(dict(story, omits='The rest.'), ROOT, None)['system'])
+
+    def test_secrets_are_refused_in_every_text(self):
+        for key in ('AKIA' + 'A'*16, 'sk_live_' + 'a1'*10, 'glpat-' + 'a1'*10):
+            with self.assertRaisesRegex(ValueError, 'looks like'):
+                self.compiled(lambda s: s['scenes'][0]['beats'][0].update(say=f'The key is {key}.'))
+
     def test_details_need_code(self):
         self.rejected(lambda s: s['scenes'][1]['detail'].update(panes=[]))
         self.rejected(lambda s: s['scenes'][1]['detail']['panes'][0].pop('source'))

@@ -50,6 +50,17 @@ seek(total)
 toggle()
 check(current===0&&active,'replay')
 pause()
+// The cursor finds its place even when the camera was still inside the previous scene.
+if(proof(beats[0])||proof(beats[1])){
+ const inner=beats.findIndex(proof)
+ beats.forEach((b,n)=>{
+  if(n===inner)return
+  seek(b.start+1);const right=[...to,...rest].map(Math.round).join()
+  seek(beats[inner].start+1);openDetail();seek(b.start+1)
+  check([...to,...rest].map(Math.round).join()===right,'cursor after looking inside '+(n+1))
+  check(rest[0]>=0&&rest[0]<=innerWidth&&rest[1]>=0&&rest[1]<=innerHeight,'cursor on screen')
+ })
+}
 // Clicking a scene moves the camera inside it, and leaving resumes playback.
 const fits=()=>{
  const s=$('stage').getBoundingClientRect(),b=inside.firstElementChild
@@ -100,12 +111,17 @@ for(const scene of data.scenes.filter(s=>s.flow)){
   while(layer)back()
  })
  $('rail').children[1].click();check(current===beats.indexOf(own[1])&&!active,'station')
+ check($('rail').children[1].getAttribute('aria-current')==='step','current stage is announced')
 }
 for(const scene of data.scenes.filter(s=>s.recap)){
  seek(beats.find(b=>b.scene===scene).start+1)
  check(document.querySelectorAll('#recap li').length===scene.recap.length,'recap')
  const box=visual.getBoundingClientRect(),r=$('recap').getBoundingClientRect()
  check(r.top>=box.top-1&&r.bottom<=box.bottom+1,'recap fits')
+ for(const row of $('recap').children){
+  const wide=node=>{const range=document.createRange();range.selectNodeContents(node);return range.getBoundingClientRect()}
+  check(wide(row.children[1]).right<=wide(row.children[2]).left,'recap names clear')
+ }
  $('recap').children[2].click()
  check(shown().panes[page].label===scene.recap[2].name,'recap opens the stage')
  while(layer)back()

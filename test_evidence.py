@@ -7,6 +7,8 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
+from types import SimpleNamespace
 
 import codelm
 import evidence
@@ -114,11 +116,101 @@ class EvidenceTests(TestCase):
             with contextlib.redirect_stdout(out):
                 render.library([str(page)], self.repo())
             return out.getvalue()
-        self.assertIn("Still current", listed())
+        self.assertIn("4 of 4 excerpts are unchanged. The captured values were not run again", listed())
         self.file.write_text("# one more line\n"+self.file.read_text().replace("prices[name]*count", "count*prices[name]"), encoding="utf8")
         text = listed()
         self.assertIn("shop.py:8-12: moved to 9–13", text)
         self.assertIn("shop.py:15-16: changed", text)
+
+    def test_the_library_reads_the_branch_that_a_page_explains(self):
+        git(self.root, "switch", "-qc", "feature")
+        self.file.write_text(self.file.read_text().replace("int(count)", "max(0, int(count))"), encoding="utf8")
+        git(self.root, "commit", "-qam", "Clamp")
+        git(self.root, "switch", "-q", "main")
+        story = dict(title="Clamp", compare="main..feature", evidence="Not run.", checks=[], scenes=[
+            dict(title="Now", at="shop.py:11", beats=[dict(target="max(0, int(count))", say="Negative counts stop here.")])])
+        page = self.root/"out/page.html"
+        page.write_text(render.assemble(self.build(story, "main..feature"), narration.settings("system", "auto")), encoding="utf8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            render.library([str(page)], self.repo())
+        self.assertIn("Still current", out.getvalue())
+
+    def test_only_an_earlier_capture_is_replaced(self):
+        probe = self.root/"out/probe.py"
+        probe.write_text("print('@@codelm A\\nx')", encoding="utf8")
+        before = self.file.read_bytes()
+        for name in ("shop.py", "out/story.json"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "is not a capture"):
+                evidence.capture(self.root/name, [sys.executable, str(probe)], repo=self.repo())
+        self.assertEqual(self.file.read_bytes(), before)
+        evidence.capture(self.root/"out/run.json", [sys.executable, str(probe)], repo=self.repo())
+        with self.assertRaisesRegex(ValueError, "folder does not exist"):
+            evidence.capture(self.root/"no/run.json", [sys.executable, str(probe)], repo=self.repo())
+
+    def test_the_probe_is_found_among_the_arguments(self):
+        probe, tool, settings = (self.root/"out"/name for name in ("try.py", "python3.13", "x.ini"))
+        probe.write_text("print('@@codelm A\\nx')", encoding="utf8")
+        settings.write_text("[a]", encoding="utf8")
+        tool.write_text(f'#!/bin/sh\nshift\nexec "{sys.executable}" "$@"\n', encoding="utf8")
+        tool.chmod(0o755)
+        record = evidence.capture(self.root/"out/try.json", [str(tool), str(settings), str(probe)], repo=self.repo())
+        self.assertEqual(record["probe"]["name"], "try.py")
+
+    def test_a_process_left_behind_does_not_hold_the_capture(self):
+        start = time.monotonic()
+        self.capture("import subprocess\nsubprocess.Popen(['sleep', '4'])\nprint('@@codelm A\\nx')")
+        self.assertLess(time.monotonic()-start, 3)
+
+    def test_an_edit_during_the_run_makes_it_stale(self):
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            record = self.capture(f"print('@@codelm A\\nx')\nopen({str(self.file)!r}, 'a').write('# later')")
+        self.assertIn("changed during the run", said.getvalue())
+        self.assertEqual(evidence.stale(record, ["shop.py"], self.repo()), ["shop.py"])
+
+    def test_changes_that_no_stage_quotes_are_mentioned(self):
+        (self.root/"tax.py").write_text("RATE = 2\n", encoding="utf8")
+        notes = []
+        render.compile_story(self.story, self.root/"out", self.repo(), notes)
+        self.assertIn("tax.py changed after the capture", notes[0])
+
+    def test_private_folders_are_replaced_whole(self):
+        def tidy(text, root):
+            return evidence.tidy(text, SimpleNamespace(root=Path(root)))
+        home = str(Path.home())
+        self.assertEqual(tidy("GET /application src/app/main.py /app/x", "/app"), "GET /application src/app/main.py ./x")
+        self.assertEqual(tidy("GET /users/7", "/"), "GET /users/7")
+        self.assertEqual(tidy(f"file://{home}/a -I{home}/b {home}ka/c {home}", "/none"), f"file://~/a -I~/b {home}ka/c ~")
+
+    def test_a_linked_file_is_compared_by_its_content(self):
+        (self.root/"real").mkdir()
+        (self.root/"real/lib.py").write_text("x = 1\n", encoding="utf8")
+        (self.root/"lib.py").symlink_to("real/lib.py")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "Link")
+        record = self.capture("print('@@codelm A\\nx')")
+        self.assertEqual(evidence.stale(record, ["lib.py", "real/lib.py", "shop.py"], self.repo()), [])
+        (self.root/"real/lib.py").write_text("x = 2\n", encoding="utf8")
+        self.assertEqual(evidence.stale(record, ["lib.py", "shop.py"], self.repo()), ["lib.py"])
+
+    def test_only_lines_of_files_are_quoted_from_a_commit(self):
+        (self.root/"src").mkdir()
+        (self.root/"src/x.py").write_bytes(b"one\rtwo\nthree = 3\n")
+        (self.root/"ln.py").symlink_to("src/x.py")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "More")
+        for at in ("src:1", "ln.py:1"):
+            with self.subTest(at), self.assertRaisesRegex(ValueError, "is not a file in"):
+                self.repo("main..HEAD").quote(at, 6)
+        for compare in (None, "main..HEAD"):
+            self.assertEqual(self.repo(compare).quote("src/x.py:2", 6)["code"], "three = 3")
+
+    def test_unusual_names_keep_their_digests(self):
+        names = ["a b.txt", '"q".txt', "два.txt", "new\nline.txt"]
+        for name in names:
+            (self.root/name).write_text(name, encoding="utf8")
+        repo = self.repo()
+        self.assertEqual(repo.dirty(), {name: repo.digest(name) for name in sorted(names)})
 
     def test_it_explains_that_git_is_needed(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "inside the Git repository"):

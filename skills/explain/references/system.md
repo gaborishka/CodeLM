@@ -2,18 +2,19 @@
 
 Follow one real value through the code. The viewer sees that value change on one sheet, stage by stage, and learns who changes it. A map of folders does not teach this.
 
-1. **Look in the library first:** `RENDER library`. If a saved walkthrough still matches, open it. If a few excerpts changed, copy its story JSON, fix those scenes and render again.
+1. **Look in the library first:** `RENDER library`. If a saved walkthrough still matches, open it. If a few excerpts changed, copy its `.json` and `.run.json`, fix those scenes and render again. Capture again first if the page has a flow and the code it runs may have changed. The old probe is in the run file, under `probe.text`.
 2. **Read one path,** about a dozen files: the entry point, one test, and the functions between them. Read documentation last, as claims to check. A disagreement becomes a check of kind `docs`.
 3. **Say one line in the chat:** the example you will follow, the stages, and what you leave out. Then continue. Stop and ask only if running the code could reach a network, money, or shared data.
-4. **Write a probe** outside the source tree. It calls the project's own functions on a small fixture and prints the value between stages. Never copy their logic into the probe, and never use customer data.
+4. **Write a probe** in the work folder. It runs the project's own code on a small fixture and prints the value between stages. The surest way is to wrap the functions so that they record what goes in and out, and then call the public entry point once. Never copy their logic into the probe, and never use customer data.
 
    ```python
    print("@@codelm Parse")      # A marker line names the state. Any language can print it.
    print(render_rows(tree))     # Then the state, as short readable text.
    ```
-   `RENDER capture run.json -- python3 probe.py`
+   `RENDER capture WORK/run.json -- env PYTHONPATH=. python3 WORK/probe.py`
 
-   A capture is refused if the command fails, and goes stale when a quoted file changes.
+   `WORK` is the folder with `story.json`. No shell is involved, so set variables with `env`. A capture is refused if the command fails, and goes stale when a file that a stage quotes changes. `check` lists other changed files. Capture again if the probe uses them.
+   Print parts that add up to the total on screen, and count from one, as people do.
 5. **Write the flow,** then one to three ordinary scenes on "why this way" or "what breaks", then the recap.
 6. **Return to SKILL.md** for check, render and delivery.
 
@@ -27,7 +28,7 @@ Follow one real value through the code. The viewer sees that value change on one
 ```
 
 - One flow per story, 3 to 9 stages, one sentence each. No `beats` or `detail`. A stage may carry `why`.
-- `follow` is the value the viewer tracks, 2 to 36 characters, visible in every stage. Set it again on a stage where the value takes a new form.
+- `follow` is the value the viewer tracks, 2 to 36 characters, visible in every stage. Set it again on a stage where the value takes a new form. If the form changes completely, print a stable label in every state, such as `part 1` or an order ID, and follow that.
 - `target` is the one thing that changed in this stage. It must be new. Without it the cursor points at the followed value.
 - `at` is the code that did it, up to 20 lines, and `mark` lights up part of it. It appears behind a click.
 - The state comes from the capture section with the stage's name. Use `state` for another section and `rows` ("1-4,9") to choose lines.
@@ -36,7 +37,7 @@ Follow one real value through the code. The viewer sees that value change on one
 - `text` replaces the capture for a stage that you could not run. At most half the stages may use it.
 - Every stage must change the picture. Merge stages that change nothing.
 
-Name the stages with words the project uses. `does` is up to six plain words.
+Name the stages with words the project uses, up to 12 characters. `does` is up to six plain words and 36 characters.
 
 ## The recap
 
