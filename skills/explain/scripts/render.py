@@ -194,6 +194,10 @@ def compile_story(story, folder, repo, notes=None):
                         failed.add(f"Scene {n}")
                         continue        # The flow itself has already been reported.
                     raise ValueError("recap needs a flow scene before it")
+                if "detail" in scene:
+                    raise ValueError("a recap opens the code of its stages. Put detail on a beat")
+                scene = dict(scene, beats=[dict(beat, detail=fill_detail(beat["detail"], repo)) if "detail" in beat else beat
+                                           for beat in scene.get("beats", [])])
                 stages = stations["flow"]
                 scene = dict(scene, recap=[{k: s[k] for k in ("name", "does", "source")} for s in stages],
                              detail=dict(panes=[dict(beat["detail"]["panes"][0], label=s["name"], **{"from": str(k)})
@@ -275,11 +279,12 @@ def own_words(value):
         yield value
 
 
-def strings(value):
-    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else []:
-        yield from strings(item)
+def refuse_secrets(value, where=""):
+    """Look through all text of the page, and name the place in the words of the story."""
+    for key, item in value.items() if isinstance(value, dict) else enumerate(value, 1) if isinstance(value, list) else []:
+        refuse_secrets(item, f"{where} {key}".strip())
     if isinstance(value, str):
-        yield value
+        evidence.refuse_secrets(where, value)
 
 
 def check_detail(detail, targets=()):
@@ -314,6 +319,8 @@ def check_scene(scene):
         ticket = sequence(scene, "tickets")
         if len(ticket) != 3 or not all(isinstance(x, str) and 0 < len(x) <= 8 for x in ticket):
             raise ValueError("Expected three short ticket labels")
+        if type(scene.get("resolved", False)) is not bool:
+            raise ValueError("resolved is true or false, without quotes")
     else:
         excerpt({key: scene.get(key) for key in ("code", "source")})
     for beat in sequence(scene, "beats"):
@@ -369,7 +376,7 @@ def mistakes(data, skip=()):
         attempt("", check, data, key)
     attempt("", language)
     attempt("", questions)
-    attempt("", evidence.refuse_secrets, "The story", "\n".join(strings(data)))
+    attempt("", refuse_secrets, data)
     attempt("", sequence, data, "scenes")
     for kind, items, action in (("Check", data.get("checks"), check_question), ("Scene", data.get("scenes"), check_scene)):
         for n, item in enumerate(items if isinstance(items, list) else [], 1):
@@ -385,7 +392,7 @@ def validate(data):
 
 def length(data, speed=1.0):
     """A reading estimate in seconds, close enough to plan with before recording."""
-    return sum(max(beat.get("hold", 2), len(beat.get("spoken", beat["say"]).split())*.36/speed+.35)
+    return sum(max(beat.get("hold", 2), len(beat.get("spoken", beat["say"]).split())*.38/speed+.4)
                for scene in data["scenes"] for beat in scene["beats"])
 
 
@@ -417,7 +424,11 @@ def review(data):
         for item in [x["detail"] for x in [scene, *scene["beats"]] if "detail" in x and "recap" not in scene and "flow" not in scene]:
             if item.get("why"):
                 print(f"  why: {item['why']}")
-            print("  behind a click: "+", ".join(f"{p['label']} ({p['source']})" for p in item["panes"]))
+            for pane in item["panes"]:
+                rows = [x.strip() for x in pane["code"].split("\n") if x.strip()]
+                seen = next((x for x in rows if pane["target"].split("\n")[0] in x), None) if pane.get("target") else None
+                print(f"  behind a click: {pane['label']} ({pane['source']})")
+                print("\n".join("  : "+x for x in dict.fromkeys(filter(None, [rows[0], seen, rows[-1]]))))
     for n, item in enumerate(data["checks"], 1):
         print(f"\n## Check {n} ({item['kind']}): {item['ask']}\n  {item['why']}\n  {item['source']}")
         print("\n".join("  | "+row for row in item["code"].split("\n")))

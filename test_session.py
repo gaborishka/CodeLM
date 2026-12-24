@@ -86,6 +86,11 @@ class SessionTests(TestCase):
         Thread(target=act, daemon=True).start()
         self.assertEqual(session.call(self.url, 'command', {'do': 'show', 'scene': 2})['state'], {'scene': 2})
 
+    def test_a_refused_load_keeps_the_old_page(self):
+        with self.assertRaisesRegex(ValueError, 'not open'):
+            session.call(self.url, 'command', {'do': 'load', 'page': str(ROOT/'README.md')})
+        self.assertIn(b'<html', urlopen(self.url, timeout=5).read())
+
     def test_other_sites_are_refused(self):
         root = self.url.rsplit('/', 2)[0]+'/'
         for url, headers in [(root+'guess/state', {}), (self.url+'state', {'Host': 'evil.example'}),

@@ -137,11 +137,11 @@ def handler(session):
                 elif name == "answers":
                     session.answers.append(body)
                 elif name == "command":
-                    if body.get("do") == "load":
-                        session.page = Path(body["page"])
                     if not session.pages:
                         self.reply({"error": "The page is not open"}, 409)
                         return
+                    if body.get("do") == "load":
+                        session.page = Path(body["page"])
                     before = session.seen
                     session.commands.append(body)
                     session.changed.notify_all()

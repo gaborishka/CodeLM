@@ -157,6 +157,16 @@ class EvidenceTests(TestCase):
         record = evidence.capture(self.root/"out/try.json", [str(tool), str(settings), str(probe)], repo=self.repo())
         self.assertEqual(record["probe"]["name"], "try.py")
 
+    def test_only_readable_scripts_count_as_a_probe(self):
+        program, notes, probe = (self.root/"out"/name for name in ("tool.out", "requirements.txt", "try.py"))
+        program.write_bytes(b"\xcf\xfa\0\0")
+        notes.write_text("x", encoding="utf8")
+        probe.write_text("print('@@codelm A\\nx')", encoding="utf8")
+        line = "print('@@codelm A\\nx')#" + "x"*400
+        record = evidence.capture(self.root/"out/a.json", [sys.executable, "-c", line, str(program), str(notes), str(probe)], repo=self.repo())
+        self.assertEqual(record["probe"]["name"], "try.py")
+        self.assertNotIn("probe", evidence.capture(self.root/"out/b.json", [sys.executable, "-c", line, str(program)], repo=self.repo()))
+
     def test_a_process_left_behind_does_not_hold_the_capture(self):
         start = time.monotonic()
         self.capture("import subprocess\nsubprocess.Popen(['sleep', '4'])\nprint('@@codelm A\\nx')")
@@ -173,6 +183,35 @@ class EvidenceTests(TestCase):
         notes = []
         render.compile_story(self.story, self.root/"out", self.repo(), notes)
         self.assertIn("tax.py changed after the capture", notes[0])
+
+    def test_files_that_the_probe_writes_are_not_mentioned(self):
+        log = self.root/"orders.log"
+        with contextlib.redirect_stderr(io.StringIO()):
+            record = self.capture(f"print('@@codelm A\\nx')\nopen({str(log)!r}, 'a').write('one')")
+        self.assertNotIn("orders.log", evidence.touched(record, self.repo()))
+        log.write_text("two", encoding="utf8")
+        self.assertIn("orders.log", evidence.touched(record, self.repo()))
+
+    def test_a_story_about_commits_ignores_untracked_files(self):
+        (self.root/"todo.txt").write_text("x", encoding="utf8")
+        record = self.capture("print('@@codelm A\\nx')")
+        self.assertEqual(evidence.touched(record, self.repo("HEAD..HEAD")), [])
+
+    def test_many_changed_files_are_compared_quickly(self):
+        record = self.capture("print('@@codelm A\\nx')")
+        (self.root/"many").mkdir()
+        for n in range(300):
+            (self.root/f"many/{n}.txt").write_text(str(n), encoding="utf8")
+        start = time.monotonic()
+        self.assertEqual(len(evidence.touched(record, self.repo())), 300)
+        self.assertLess(time.monotonic()-start, 1.5)
+
+    def test_ordinary_names_are_not_secrets(self):
+        for name in ("sk-fix-duplicate-payment-retries", "css/sk-folding-cube-animation.css", "sk-fix-payments-2026-12-24-retry"):
+            evidence.refuse_secrets("x", name)
+        for key in ("sk-" + "aB3d"*12, "sk-proj-" + "aB3d"*12, "sk-ant-api03-" + "aB3d"*20, "sk-or-v1-" + "0a1f"*16):
+            with self.assertRaisesRegex(ValueError, "looks like an API key"):
+                evidence.refuse_secrets("x", key)
 
     def test_private_folders_are_replaced_whole(self):
         def tidy(text, root):

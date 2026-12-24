@@ -55,7 +55,7 @@ Speak like a teammate to one colleague. Start with something a user would notice
 ## Check, then render
 
 1. `RENDER check story.json` reports mistakes in all scenes together. When clean, it prints each sentence beside its proof.
-2. Read that sheet as a skeptic. If you can start a subagent, give it only the sheet and ask: "Which sentence is not shown true by what is beside it? Which word would a newcomer not know?" Fix those sentences. One pass is enough.
+2. Read that sheet as a skeptic. If you can start a subagent, give it only the sheet and ask: "Which sentence is not shown true by what is beside it? Which word would a newcomer not know?" Fix those sentences. Without a subagent, compare each sentence with the code yourself, above all those with "only", "never", "always" or "until". One pass is enough.
 3. `RENDER story.json` saves the page in the viewer's private library and prints its path. `RENDER story.json review.html` chooses the place. Existing files are never replaced.
 4. `RENDER film page.html sheet.png` makes one picture of every beat and of the closing card. Look at it once, and fix anything unclear. If it cannot run here, look at the page in a browser.
 

@@ -81,6 +81,7 @@ nav{max-width:1280px}
 .line b{background:#201f29;color:#f3efe4;box-shadow:0 0 0 .1em #201f29}
 #sheet.read .line b{background:#f3efe4;color:#201f29;box-shadow:0 0 0 .1em #f3efe4}
 .line i{background:linear-gradient(#ff9d66,#ff9d66) no-repeat 0/var(--s,100%) 100%;box-shadow:none}
+#sheet.read .line i{background-image:linear-gradient(#ff9d6655,#ff9d6655)}
 .tree .line.node span{background:#201f2918;border-radius:.28em;padding:.1em .42em;margin-left:-.42em}
 #sheet.read.tree .line.node span{background:#f3efe41f}
 .line.fold{z-index:1}.line.fold span{background:var(--paper)!important;border-radius:.28em;box-shadow:0 0 0 .12em var(--paper),0 0 0 .2em #201f2955}
@@ -110,7 +111,7 @@ nav{max-width:1280px}
 #recap code{font:max(12px,.72em) var(--mono);color:var(--sub);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .listing #visual{height:auto;flex:1 1 0;max-height:none}.listing #speech{min-height:3.1em}
 .listing h1{font-size:clamp(26px,min(3.6vw,6vh),60px)}
-@media(max-width:660px){#recap{grid-template-columns:1.1em max-content 1fr;column-gap:.6em}#recap b{padding-right:.2em}#recap code{display:none}}
+@media(max-width:660px){#recap{grid-template-columns:1.1em max-content 1fr;column-gap:.6em}#recap b{padding-right:1.4em}#recap code{display:none}}
 main.film nav,main.film #chips{display:none}main.film{padding-bottom:3.4vh}
 main.film #speech{font-size:30px;min-height:3em}main.film header{font-size:15px}
 #card{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:2.4vh;padding:0 8vw;background:radial-gradient(ellipse at 50% 47%,#232132 0%,#15151c 48%,#111115 78%)}
@@ -217,8 +218,9 @@ function ticket(labels,n){
  return t
 }
 function syntax(node,str){
- const re=/(\b(?:def|return|if|not|with|let|const|function|class|else|await|async|public|private|new|INSERT|INTO|VALUES|ON|CONFLICT|DO|NOTHING)\b|\b\d+\b|\b\w+(?=\())/g
- str.split(re).forEach((part,j)=>node.append(j%2?element('span',/^\d/.test(part)?'num':str.includes(part+'(')&&part!=='CONFLICT'?'fn':'kw',part):part))
+ // Strings and comments come first, so that the words inside them stay plain.
+ const re=/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:#|\/\/)\s.*$|\b(?:def|return|if|elif|else|for|while|in|is|not|and|or|try|except|catch|finally|raise|throw|with|let|const|var|func|function|class|await|async|public|private|new|import|from|True|False|None|true|false|null|SELECT|FROM|WHERE|UPDATE|SET|INSERT|INTO|VALUES|ON|CONFLICT|DO|NOTHING)\b|\b\d+\b|\b\w+(?=\())/g
+ str.split(re).forEach((part,j)=>node.append(j%2&&!/^["'#/]/.test(part)?element('span',/^\d/.test(part)?'num':str.includes(part+'(')&&part!=='CONFLICT'?'fn':'kw',part):part))
 }
 function codeBlock(code,target){
  const pre=element('pre','')
@@ -325,7 +327,7 @@ function paintFlow(scene,n){
  })
  let carry=null
  if(before){
-  const spot=(s)=>{const row=s.rows.findIndex(x=>x.includes(s.follow));return {row,col:columns(s.rows[row].slice(0,s.rows[row].indexOf(s.follow)))}}
+  const spot=(s)=>{const row=s.rows.findIndex(x=>x.includes(s.follow));return {row,lead:s.rows[row].slice(0,s.rows[row].indexOf(s.follow))}}
   const a=spot(before),b=spot(now)
   const still=now.origin[b.row]===a.row&&before.rows[a.row].trim()===now.rows[b.row].trim()
   if(!still){
@@ -343,11 +345,16 @@ function paintFlow(scene,n){
 function fitFlow(){
  if(!sheet)return
  const paper=$('sheet'),wide=Math.max(...sheet.stages.flatMap(s=>s.rows.map(columns))),tall=Math.max(...sheet.stages.map(s=>s.rows.length))
- const inset=paper.clientWidth*.05
+ const inset=Math.max(paper.clientWidth*.05,cursor.offsetWidth*1.4)
  let size=Math.min((paper.clientWidth-2*inset)/wide/.585,(paper.clientHeight*.92)/tall/1.42,innerWidth*.031)
  paper.style.fontSize=size+'px'
  const probe=element('span','','0'.repeat(20));probe.style.cssText='position:absolute;visibility:hidden';paper.append(probe)
- Object.assign(sheet,{inset,ch:probe.getBoundingClientRect().width/20/(paper.getBoundingClientRect().width/paper.offsetWidth||1),lh:size*1.42,height:paper.clientHeight});probe.remove()
+ const scale=paper.getBoundingClientRect().width/paper.offsetWidth||1,width=()=>probe.getBoundingClientRect().width/scale
+ Object.assign(sheet,{inset,ch:width()/20,lh:size*1.42,height:paper.clientHeight})
+ // Measured, because wide characters are not exactly two columns in every font.
+ probe.style.whiteSpace='pre'
+ if(sheet.carry)for(const s of [sheet.carry.a,sheet.carry.b]){probe.textContent=s.lead;s.x=width()}
+ probe.remove()
  drawFlow(1e6)
 }
 function drawFlow(t){
@@ -377,7 +384,7 @@ function drawFlow(t){
   const on=t<.68
   $('sheet').classList.toggle('carrying',on)
   c0.el.style.visibility=on?'':'hidden'
-  c0.el.style.transform='translate('+lerp(inset+c0.a.col*ch,inset+c0.b.col*ch,move)+'px,'+lerp(y(before.rows,c0.a.row),y(now.rows,c0.b.row),move)+'px)'
+  c0.el.style.transform='translate('+lerp(inset+c0.a.x,inset+c0.b.x,move)+'px,'+lerp(y(before.rows,c0.a.row),y(now.rows,c0.b.row),move)+'px)'
   if(c0.swap){c0.el.children[0].style.opacity=1-ease(t,.26,.14);c0.el.children[1].style.opacity=ease(t,.34,.14)}
  }
  for(const e of elbows){
@@ -654,9 +661,11 @@ function draw(){
  const b=beats[current],t=b.start+elapsed
  const p=reduced?1:clamp((elapsed-.03)/.42)
  const q=p*p*(3-2*p)
- const drift=reduced?1:clamp((elapsed-1.3)/1.1)
+ const drift=reduced?1:clamp((elapsed-1.3)/Math.max(.3,Math.min(1.1,b.duration-1.4)))
  const away=drift*drift*(3-2*drift)
  cursor.style.transform='translate('+lerp(lerp(from[0],to[0],q),rest[0],away)+'px,'+(lerp(lerp(from[1],to[1],q),rest[1],away)-Math.sin(p*Math.PI)*24)+'px)'
+ // On a long way to the side the cursor fades, so that it does not seem to point at every word it passes.
+ cursor.style.opacity=Math.abs(rest[0]-to[0])>cursor.offsetWidth*2?1-Math.sin(away*Math.PI):1
  const clicked=p===1||(!active&&elapsed===0)
  if(b.scene.tickets){
   $('pair').classList.toggle('done',!!b.scene.resolved&&(clicked||b.beat!==b.scene.beats[0]))
@@ -754,7 +763,8 @@ const proof=b=>b.beat.detail||b.scene.detail
 const shown=()=>extra||proof(beats[current])
 function dive(kind,n,at){
  // Only a keyboard user gets the focus back. After a mouse click Space should play, not open this again.
- if(!layer){resume=active;pause();opener=document.querySelector('button:focus-visible')}
+ // The entrance animations hold their last frame, so they would keep the scene visible behind this layer.
+ if(!layer){resume=active;pause();motions.forEach(a=>a.cancel());motions=[];opener=document.querySelector('button:focus-visible')}
  const r=visual.getBoundingClientRect()
  focusPoint(...at||[r.left+r.width/2,r.top+r.height/2])
  layer=kind

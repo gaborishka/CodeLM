@@ -14,14 +14,14 @@ import sys
 import tempfile
 
 MARKER = "@@codelm "
-SETTINGS = (".exe", ".ini", ".cfg", ".toml", ".json", ".yml", ".yaml", ".env")
+SETTINGS = (".exe", ".ini", ".cfg", ".toml", ".json", ".yml", ".yaml", ".env", ".txt", ".lock", ".xml")
 AT = re.compile(r"(?:(base):)?([^:]+):(\d+)(?:-(\d+))?")
 # Only shapes that are almost never test data. This is a safety net, not a scanner.
 SECRETS = [
     ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY"),
     ("an AWS key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     ("a GitHub token", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{40,})"),
-    ("an API key", r"\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{20,}"),
+    ("an API key", r"\bsk-(?=[\w-]{20})[\w-]*?(?=[A-Za-z]*\d)[A-Za-z0-9]{16,}"),
     ("a Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     ("a Stripe key", r"\b[sr]k_live_[A-Za-z0-9]{16,}"),
     ("a GitLab token", r"\bglpat-[\w-]{20,}"),
@@ -233,6 +233,13 @@ def explain_count(target, at, code):
     return f"{target!r} appears {count} times in {at}. Use a longer piece" + (f", for example {longer!r}" if longer else "")
 
 
+def is_script(name):
+    """The probe is usually one of the arguments. Programs, settings and python3.13 are not probes."""
+    suffix = Path(name).suffix
+    return (bool(re.fullmatch(r"\.[A-Za-z]\w*", suffix)) and suffix.lower() not in SETTINGS
+            and os.path.isfile(name) and b"\0" not in Path(name).read_bytes())
+
+
 def capture(out, command, probe=None, repo=None):
     """Run a command and keep what it printed under each marker line."""
     repo = repo or Repo()
@@ -244,9 +251,7 @@ def capture(out, command, probe=None, repo=None):
     if not out.resolve().parent.is_dir():
         raise ValueError("Output folder does not exist")
     if probe is None:
-        # The probe is usually one of the arguments. A suffix such as .13 belongs to python3.13.
-        probe = next((x for x in command if Path(x).is_file() and re.fullmatch(r"\.[A-Za-z]\w*", Path(x).suffix)
-                      and Path(x).suffix.lower() not in SETTINGS), None)
+        probe = next(filter(is_script, command), None)
     source = Path(probe).read_text(encoding="utf8", errors="replace") if probe else None
     before = repo.dirty()
     # A file instead of a pipe, so a server that the probe leaves behind cannot hold this command open.
@@ -267,10 +272,11 @@ def capture(out, command, probe=None, repo=None):
             raise ValueError(f"The state {name.strip()!r} is empty")
     if not states:
         raise ValueError(f"The run printed no states. Before each one print a line such as: {MARKER}Parse")
-    if repo.dirty() != before:
+    after = repo.dirty()
+    if after != before:
         print("Note: files in the repository changed during the run", file=sys.stderr)
     # The versions from before the run, so that an edit made meanwhile also counts as a change.
-    record = dict(command=tidy(shlex.join(command), repo), exit=0, commit=repo.commit, dirty=before, states=states)
+    record = dict(command=tidy(shlex.join(command), repo), exit=0, commit=repo.commit, dirty=before, after=after, states=states)
     if probe:
         record["probe"] = dict(name=Path(probe).name, text=tidy(source, repo))
         refuse_secrets(Path(probe).name, record["probe"]["text"])
@@ -290,7 +296,7 @@ def is_run(path):
 
 
 def valid_run(run):
-    kinds = dict(states=dict, dirty=dict, command=str, commit=(str, type(None)), probe=(dict, type(None)))
+    kinds = dict(states=dict, dirty=dict, after=(dict, type(None)), command=str, commit=(str, type(None)), probe=(dict, type(None)))
     return (isinstance(run, dict) and {"states", "dirty", "command", "commit"} <= set(run)
             and all(isinstance(run.get(key), kind) for key, kind in kinds.items())
             and all(isinstance(x, str) for x in run["states"].values())
@@ -318,20 +324,39 @@ def stale(record, paths, repo):
     """Files that changed after the run was recorded."""
     found = []
     for path in sorted(paths):
-        real = repo.real(path)
-        then = record["dirty"][real] if real in record["dirty"] else \
-            (git(repo.root, "rev-parse", f"{record['commit']}:{real}", check=False) or "").strip()
-        if then != repo.digest(real):
+        then = version(record, repo.real(path), repo)
+        now = repo.digest(repo.real(path))
+        if then != now:
             found.append(path)
     return found
 
 
+def version(record, path, repo):
+    """The digest a file had when the run was recorded."""
+    if path in record["dirty"]:
+        return record["dirty"][path]
+    return (git(repo.root, "rev-parse", f"{record['commit']}:{path}", check=False) or "").strip()
+
+
 def touched(record, repo):
-    """Every file that differs from the time of the run, quoted or not."""
-    if not record["commit"]:
+    """Every file that differs from the end of the run, quoted or not."""
+    # Compared with the end, because a probe may write a log or a local database itself.
+    left = record.get("after") or record["dirty"]
+    start, now = blobs(record["commit"], repo), blobs(repo.commit, repo)
+    if start is None or now is None:
         return []
-    names = git(repo.root, "diff", "--name-only", "-z", record["commit"], *([repo.head] if repo.head else []), check=False) or ""
-    return stale(record, set(filter(None, names.split("\0"))) | set(record["dirty"]) | set(repo.dirty()), repo)
+    known = set(start) | set(now)
+    then, now = {**start, **left}, {**now, **repo.dirty()}
+    # A story about two commits says nothing about files that are in neither.
+    return sorted(p for p in set(then) | set(now) if then.get(p) != now.get(p) and (p in known or not repo.head))
+
+
+def blobs(commit, repo):
+    """The digest of every file in a commit, from one git process."""
+    listed = git(repo.root, "ls-tree", "-r", "-z", commit, check=False) if commit else None
+    if listed is None:
+        return None
+    return {path: about.split()[2] for about, path in (x.split("\t", 1) for x in listed.split("\0") if x)}
 
 
 def path_of(at):

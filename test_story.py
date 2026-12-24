@@ -117,6 +117,17 @@ class StoryTests(TestCase):
             with self.assertRaisesRegex(ValueError, 'looks like'):
                 self.compiled(lambda s: s['scenes'][0]['beats'][0].update(say=f'The key is {key}.'))
 
+    def test_a_secret_is_located_in_the_words_of_the_story(self):
+        with self.assertRaisesRegex(ValueError, 'scenes 1 beats 1 say, line 1 looks like an AWS key'):
+            self.compiled(lambda s: s['scenes'][0]['beats'][0].update(say='The key is AKIA' + 'A'*16))
+
+    def test_resolved_is_not_text(self):
+        def change(value):
+            return lambda s: next(x for x in s['scenes'] if 'tickets' in x).update(resolved=value)
+        with self.assertRaisesRegex(ValueError, 'without quotes'):
+            self.compiled(change('false'))
+        self.compiled(change(False))
+
     def test_details_need_code(self):
         self.rejected(lambda s: s['scenes'][1]['detail'].update(panes=[]))
         self.rejected(lambda s: s['scenes'][1]['detail']['panes'][0].pop('source'))

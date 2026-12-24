@@ -170,6 +170,13 @@ class FlowTests(TestCase):
         self.refused("recap needs a flow scene", lambda s, x: s["scenes"].reverse())
         self.refused("Unknown target '9'", lambda s, x: s["scenes"][1]["beats"][0].update(target="9"))
 
+    def test_a_line_of_the_recap_may_have_its_own_proof(self):
+        story = deepcopy(self.story)
+        proof = dict(panes=[dict(label="Code", at="shop.py:8-12")])
+        story["scenes"][1]["beats"][0]["detail"] = proof
+        self.assertTrue(self.build(story)["scenes"][1]["beats"][0]["detail"]["panes"][0]["code"])
+        self.refused("Put detail on a beat", lambda s, _: s["scenes"][1].update(detail=proof))
+
     def test_a_mostly_unrun_flow_is_refused(self):
         def change(story, stages):
             for n, stage in enumerate(stages[:3]):

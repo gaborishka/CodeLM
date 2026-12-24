@@ -170,6 +170,17 @@ class FilmTests(TestCase):
         finally:
             chrome.close()
 
+    def test_looking_inside_while_playing_hides_the_scene(self):
+        chrome = film.Chrome(EXE, self.quiet)
+        try:
+            chrome.js("active=true;show(beats.findIndex(b=>b.scene!==beats[0].scene),0)")
+            self.assertGreater(chrome.js("motions.length"), 1, "The scene has to be entering, as in playback")
+            chrome.js("dive('detail',0)")
+            hidden = "['#visual','#speech','h1'].map(x=>getComputedStyle(document.querySelector(x)).opacity).join()"
+            until(chrome, hidden + "==='0,0,0'")
+        finally:
+            chrome.close()
+
     def test_a_long_closing_card_stays_longer(self):
         chrome = film.Chrome(EXE, self.quiet)
         try:

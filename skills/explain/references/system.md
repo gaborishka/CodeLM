@@ -14,6 +14,7 @@ Follow one real value through the code. The viewer sees that value change on one
    `RENDER capture WORK/run.json -- env PYTHONPATH=. python3 WORK/probe.py`
 
    `WORK` is the folder with `story.json`. No shell is involved, so set variables with `env`. A capture is refused if the command fails, and goes stale when a file that a stage quotes changes. `check` lists other changed files. Capture again if the probe uses them.
+   For a server, start it in a thread inside the probe on this computer only, wrap its handler, call it as a client and stop it. That is not a network.
    Print parts that add up to the total on screen, and count from one, as people do.
 5. **Write the flow,** then one to three ordinary scenes on "why this way" or "what breaks", then the recap.
 6. **Return to SKILL.md** for check, render and delivery.
