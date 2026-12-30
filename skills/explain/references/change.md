@@ -15,6 +15,8 @@ For behavior over time, such as a race, a retry, a queue or a timeout, use a `bo
 
 **To run the old version,** unpack it beside the probe and never switch the viewer's branch: `mkdir WORK/old && git archive $(git merge-base main HEAD) | tar -x -C WORK/old`. One probe can import both copies and print a state for each. For a benchmark, measure both copies in the same run, take the fastest of several rounds because other programs only add time, and say on which machine and size.
 
+**For a change that is merged or not checked out,** set `compare` to the commit before it and the commit itself: `"C^1..C"` for a merge or squash commit C. Run the probe on that commit with `RENDER capture run.json --commit C -- python3 probe.py`. The command then runs inside a clean copy of C in the work folder, and the viewer's branch stays as it is. The copy holds only files from Git, so link or install the dependencies there (`WORK/at-…`) if the probe needs them. A capture of the open branch is refused for such a story, because it shows other code.
+
 **To capture a race or a timeout,** do not hope for it. Hold each side at the moment that matters with an event or a barrier, let them go in the order you want to show, and write down what each one did. Put a time limit on every wait. Say in `evidence` that the order was arranged. Stop what the probe started by its own process id, never by name, because a name may match other programs of the user.
 
 Set `compare` to the base branch. For a checks entry, add an https `url` to those lines in the PR when one exists. Quote `evidence` as the command and its result.

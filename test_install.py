@@ -29,6 +29,17 @@ class InstallTests(TestCase):
                                            ".agents/plugins/marketplace.json")}
         self.assertEqual(names, {"codelm"})
 
+    def test_the_agents_start_small(self):
+        """An agent without its own list of tools loads every tool of the chat, which costs more than a walkthrough."""
+        skill = (SKILL/"SKILL.md").read_text(encoding="utf8")
+        for name, tools in (("maker", {"Bash", "Read", "Write", "Edit", "Agent"}), ("skeptic", {"Read"})):
+            path = ROOT/"agents"/(name+".md")
+            head = path.read_text(encoding="utf8").split("---")[1]
+            self.assertEqual(re.search(r"^name: (.*)", head, re.M)[1], name)
+            self.assertEqual(set(re.search(r"^tools: (.*)", head, re.M)[1].split(", ")), tools)
+            self.assertIn(f"`codelm:{name}`", skill)
+            self.assertEqual((ROOT/".claude/agents"/path.name).resolve(), path)
+
     def test_the_skill_is_short_and_its_links_work(self):
         text = (SKILL/"SKILL.md").read_text(encoding="utf8")
         self.assertLess(len(text), 7500)

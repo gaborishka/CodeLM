@@ -19,10 +19,10 @@
   },
   {
    "kind": "assumption",
-   "ask": "Is it fine that other work in the same chat turn is counted too?",
-   "why": "Tokens are counted by whole turns. If one turn wrote a page and also fixed a bug, the page shows the tokens of both.",
+   "ask": "Is it fine that other work between two steps of the story is counted too?",
+   "why": "Counting runs from the first to the last command about the story in a turn. If the agent fixed a bug in between, the page shows the tokens of both.",
    "at": "skills/explain/scripts/usage.py:3-4",
-   "target": "A turn counts when it touches the folder"
+   "target": "from the first to the last call"
   }
  ],
  "scenes": [
@@ -124,13 +124,13 @@
     "panes": [
      {
       "label": "Lines and pictures",
-      "at": "skills/explain/scripts/render.py:770-771",
+      "at": "skills/explain/scripts/render.py:771-772",
       "target": "compile_story",
       "from": "evidence.py"
      },
      {
       "label": "Voice and page",
-      "at": "skills/explain/scripts/render.py:792-797",
+      "at": "skills/explain/scripts/render.py:793-798",
       "target": "usage.spent",
       "from": "narration.py"
      }
@@ -260,29 +260,29 @@
      {
       "name": "Log",
       "does": "Read the log of the chat",
-      "at": "skills/explain/scripts/usage.py:40-44",
+      "at": "skills/explain/scripts/usage.py:43-47",
       "say": "Claude Code and Codex log the tokens of every reply. In this made-up log, reply B is there twice."
      },
      {
       "name": "Story turns",
       "does": "Keep the turns about the story",
-      "at": "skills/explain/scripts/usage.py:86-98",
-      "target": "from 09:10",
+      "at": "skills/explain/scripts/usage.py:97-108",
+      "target": "from 09:11",
       "say": "Reply A was other work, so counting starts where the chat turned to this story."
      },
      {
       "name": "Add up",
-      "does": "Count each reply once",
-      "at": "skills/explain/scripts/usage.py:131-139",
-      "mark": "max(x, y)",
+      "does": "Count what is new",
+      "at": "skills/explain/scripts/usage.py:153-161",
+      "mark": "new = max(0, fresh+again-before)",
       "follow": "written 500",
       "target": "read 1500",
-      "say": "Each reply counts once. Cached chat that is read again is kept apart."
+      "say": "Reply B counts once. Of each reply only what is new counts, and the chat around it stays apart."
      },
      {
       "name": "Page",
       "does": "Show one number",
-      "at": "skills/explain/scripts/usage.py:147-149",
+      "at": "skills/explain/scripts/usage.py:173-175",
       "follow": "500 written",
       "target": "2k tokens",
       "say": "The page shows the sum. Its own count is at the top."

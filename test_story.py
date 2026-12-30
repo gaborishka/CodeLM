@@ -160,12 +160,17 @@ class StoryTests(TestCase):
             with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
                 for name in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):
                     os.environ.pop(name, None)
-                spent = dict(written=1, read=2, again=3)
+                spent = dict(written=1, read=2, chat=9, again=3)
                 with mock.patch.object(render.usage, "spent", return_value=spent):
                     render.main([str(story), str(page), "--provider", "system"])
                 self.assertEqual(render.page_data(page)["usage"], spent)
                 render.main([str(story), str(page), "--provider", "system", "--replace"])
-            self.assertEqual(render.page_data(page)["usage"], dict(spent, carried=True))
+                self.assertEqual(render.page_data(page)["usage"], dict(spent, carried=True))
+                # A page from before the chat was kept apart has a number that means something else.
+                page.write_text(page.read_text(encoding="utf8").replace('"chat": 9, ', "").replace('"chat":9,', ""), encoding="utf8")
+                self.assertNotIn("chat", render.page_data(page)["usage"])
+                render.main([str(story), str(page), "--provider", "system", "--replace"])
+            self.assertIsNone(render.page_data(page)["usage"])
 
     def test_details_need_code(self):
         self.rejected(lambda s: s['scenes'][1]['detail'].update(panes=[]))

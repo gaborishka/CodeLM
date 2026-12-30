@@ -49,7 +49,9 @@ The page opens beside the chat and stays linked to it. The agent sees which scen
 
 **What it can show.** Jobs moving between queues and workers, two threads racing, a message through a system, a tree before and after, bars, growth lines, a number that counts, code that turns into new code, and screenshots. The agent names what is where at each moment, and the player makes the motion, so every page keeps one style.
 
-**What it costs.** Every page and video shows how many tokens it took, counted from the log of Claude Code or Codex on your computer. The first versions of the two examples took 194k and 213k tokens, of which 14k and 28k were written by the agent. Small edits that followed are not in these numbers. The voice, the page and the video use none.
+**What it costs.** Every page and video shows how many tokens it took: what the agent wrote and what it read for this walkthrough, counted from the log of Claude Code or Codex on your computer. The first versions of the two examples took 54k and 92k tokens, of which 14k and 28k were written. Small edits that followed are not in these numbers. The voice, the page and the video use none.
+
+The chat around the work is not in the total, because it depends on your setup and not on the walkthrough. It still counts toward your usage: with many connected tools it can be larger than the work itself. The plugin for Claude Code therefore makes the page in a small context of its own.
 
 **Controls.** Space pauses. Arrow keys move between lines. A click on the picture goes inside it, and Escape comes back. The speed button switches between 1×, 1.25× and 1.5×.
 

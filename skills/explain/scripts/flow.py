@@ -229,7 +229,7 @@ def compile_scene(scene, run, repo):
         paths = {evidence.path_of(s["at"]) for s in stages if "text" not in s and not s["at"].startswith("base:")}
         changed = evidence.stale(run, paths, repo)
         if changed:
-            problems.append(f"{', '.join(changed)} changed after the run was captured. Run again: {run['command']}")
+            problems.append(evidence.rerun(run, changed, repo))
     if problems:
         raise ValueError("\n".join(problems))
     return {**{k: v for k, v in scene.items() if k != "flow"}, "flow": seen, "beats": beats}

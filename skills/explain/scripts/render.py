@@ -715,6 +715,7 @@ def main(argv=None):
     parser.add_argument("--speed", type=float)
     parser.add_argument("--repo", default=".", help="The repository being explained, when it is not the current folder")
     parser.add_argument("--probe", help="capture: the probe file, when it is not part of the command")
+    parser.add_argument("--commit", help="capture: run in a clean copy of this branch or commit, for a change that is not checked out")
     parser.add_argument("--scenes", help="film: only these scenes, for example 1-2")
     parser.add_argument("--replace", action="store_true", help="Write over a page or a film that was made earlier")
     parser.add_argument("--list-voices", action="store_true")
@@ -738,7 +739,7 @@ def main(argv=None):
     if args.story == "capture":
         if len(args.output) != 1:
             parser.error("Use capture run.json -- COMMAND")
-        record = evidence.capture(args.output[0], command, args.probe, evidence.Repo(args.repo))
+        record = evidence.capture(args.output[0], command, args.probe, evidence.Repo(args.repo), args.commit)
         for name, body in record["states"].items():
             lines = body.split("\n")
             print(f"{name}: {len(lines)} rows, up to {max(map(len, lines))} columns")
@@ -793,7 +794,7 @@ def main(argv=None):
     data["usage"] = usage.spent(source, plain and plain.root)
     if not data["usage"] and path.exists():
         earlier = page_data(path).get("usage")        # Rendered again without a log. The page says that the count is older.
-        data["usage"] = earlier and dict(earlier, carried=True)
+        data["usage"] = dict(earlier, carried=True) if earlier and "chat" in earlier else None      # Older pages counted the whole chat.
     result = assemble(data, track)
     if not args.output:
         keep_story(path, story, source.resolve().parent)

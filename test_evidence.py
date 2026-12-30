@@ -4,6 +4,7 @@ from unittest import TestCase, main
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -83,6 +84,35 @@ class EvidenceTests(TestCase):
         self.file.write_text(self.file.read_text()+"\n# later\n", encoding="utf8")
         with self.assertRaisesRegex(ValueError, "shop.py changed after the run was captured. Run again: "):
             self.build()
+
+    def test_a_merged_change_runs_in_a_copy_of_its_commit(self):
+        git(self.root, "checkout", "-q", "-b", "change")
+        self.file.write_text(self.file.read_text(encoding="utf8")+"NEW = 1\n", encoding="utf8")
+        git(self.root, "commit", "-qam", "change")
+        git(self.root, "checkout", "-q", "main")
+        probe = self.root/"out/look.py"
+        probe.write_text("print('@@codelm Price')\nprint('NEW' in open('shop.py').read())\n", encoding="utf8")
+        def state():
+            return [subprocess.run(["git", "-C", str(self.root), *ask], check=True, capture_output=True).stdout
+                    for ask in (["status", "--porcelain", "--branch", "--untracked-files=no"], ["for-each-ref"], ["worktree", "list"])]
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)            # Without --commit the command runs where the author is.
+        before = state()
+        out, change = self.root/"out/merged.json", self.repo("main..change")
+        here = evidence.capture(out, [sys.executable, str(probe)], repo=self.repo())
+        self.assertEqual(here["states"]["Price"], "False")
+        self.assertEqual(evidence.stale(here, ["shop.py"], change), ["shop.py"])
+        self.assertIn(f"--commit {change.head[:7]}", evidence.rerun(here, ["shop.py"], change))
+        for _ in range(2):            # The second run uses the same copy.
+            there = evidence.capture(out, [sys.executable, str(probe)], repo=self.repo(), commit="change")
+            self.assertEqual((there["states"]["Price"], there["commit"]), ("True", change.head))
+            self.assertEqual(evidence.stale(there, ["shop.py"], change), [])
+            self.assertNotIn(str(self.root), json.dumps(there))
+        self.assertEqual(before, state())
+        self.assertEqual(evidence.touched(there, change), [])
+        for name in ("nothing", "--all"):
+            with self.assertRaisesRegex(ValueError, "no branch or commit named"):
+                evidence.capture(out, ["true"], repo=self.repo(), commit=name)
 
     def test_a_run_of_uncommitted_code_survives_the_commit(self):
         self.file.write_text(self.file.read_text()+"\n# later\n", encoding="utf8")
@@ -191,6 +221,15 @@ class EvidenceTests(TestCase):
         self.assertNotIn("orders.log", evidence.touched(record, self.repo()))
         log.write_text("two", encoding="utf8")
         self.assertIn("orders.log", evidence.touched(record, self.repo()))
+
+    def test_a_file_that_the_probe_removes_is_not_mentioned(self):
+        left = self.root/"left.txt"
+        left.write_text("one", encoding="utf8")
+        self.root.joinpath(".git/info/exclude").write_text("out/\n", encoding="utf8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            record = self.capture(f"import os\nprint('@@codelm A\\nx')\nos.remove({str(left)!r})")
+        self.assertEqual(record["after"], {})
+        self.assertEqual(evidence.touched(record, self.repo()), [])
 
     def test_a_story_about_commits_ignores_untracked_files(self):
         (self.root/"todo.txt").write_text("x", encoding="utf8")
