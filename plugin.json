@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codelm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Narrated walkthroughs of pull requests and codebases, as an interactive page or a video",
   "license": "MIT"
 }
