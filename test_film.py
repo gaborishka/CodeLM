@@ -114,7 +114,7 @@ class FilmTests(TestCase):
         repo, story = boards(cls.folder)
         data = render.compile_story(story, repo.root/"out", repo)
         render.validate(data)
-        data["usage"] = dict(written=12345, read=98765, again=1234567)
+        data["usage"] = dict(written=12345, read=98765, chat=234567, again=1234567)
         cls.boards = cls.folder/"boards.html"
         cls.boards.write_text(render.assemble(data, profile), encoding="utf8")
 
@@ -187,6 +187,26 @@ class FilmTests(TestCase):
             chrome.js("dive('detail',0)")
             hidden = "['#visual','#speech','h1'].map(x=>getComputedStyle(document.querySelector(x)).opacity).join()"
             until(chrome, hidden + "==='0,0,0'")
+        finally:
+            chrome.close()
+
+    def test_a_blocked_browser_voice_does_not_skip_the_page(self):
+        chrome = film.Chrome(EXE, self.quiet)
+        try:
+            # A browser that blocks speech ends each sentence at once and never starts it.
+            chrome.js("""(()=>{
+                window.SpeechSynthesisUtterance=function(text){this.text=text}
+                const own=(name,value)=>Object.defineProperty(speechSynthesis,name,{value,configurable:true})
+                own('getVoices',()=>[{name:'Test',lang:'en-US',localService:true}]);own('cancel',()=>{})
+                own('speak',m=>setTimeout(()=>{if(window.allowed)m.onstart();m.onend()},20))
+            })()""")
+            chrome.js("seek(0);toggle()")
+            until(chrome, "!!document.querySelector('#status')")
+            self.assertIn("blocked the voice", chrome.js("$('status').textContent"))
+            self.assertTrue(chrome.js("active&&!sound&&current===0&&elapsed<beats[0].duration-.5"), "The captions keep their pace")
+            chrome.js("pause();window.allowed=true;seek(0);$('sound').onclick();toggle()")
+            until(chrome, "current===1")          # A voice that was heard moves on when its sentence ends.
+            self.assertTrue(chrome.js("sound"))
         finally:
             chrome.close()
 

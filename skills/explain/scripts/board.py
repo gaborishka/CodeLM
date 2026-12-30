@@ -504,7 +504,7 @@ def compile_scene(scene, folder, run, repo, detail):
         paths = {evidence.path_of(x["at"]) for x in [*panes, *(detail or {}).get("panes", []), *[p for b in out for p in (b.get("detail") or {}).get("panes", [])]] if "at" in x and not x["at"].startswith("base:")}
         changed = evidence.stale(run, paths, repo) if repo else []
         if changed:
-            raise ValueError(f"{', '.join(changed)} changed after the run was captured. Run again: {run['command']}")
+            raise ValueError(evidence.rerun(run, changed, repo))
         panes.append(flow.origin_pane(run))
     result = dict({k: v for k, v in scene.items() if k not in ("board", "detail")}, beats=out,
                   board=dict(columns=board.columns, groups=board.groups, wires=found, time=board.time, frames=board.frames,

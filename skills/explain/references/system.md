@@ -45,3 +45,7 @@ Name the stages with words the project uses, up to 12 characters. `does` is up t
 `{"title":"Where to look","recap":true,"beats":[{"target":"2","say":"If a count is wrong, start with Merge."}]}`
 
 It lists the stages with their files. Use it to say where to start when something breaks, not to repeat the story.
+
+## Without Git
+
+Replace `at` with `source` and exact `code`, and write `revision` and `evidence` yourself. Such a story counts as a change unless you add `"system": true`. A `flow` needs Git.

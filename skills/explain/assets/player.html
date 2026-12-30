@@ -13,7 +13,7 @@ header{justify-content:space-between;color:#95959f;font:13px var(--mono)}
 #name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-right:16px;color:#c9c8d3}
 #revision{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-left:auto}
 #spent{font:inherit;margin-left:1.4em;color:var(--lilac)}#spent:hover{color:#faf9f8}
-#cost{display:grid;grid-template-columns:auto auto;gap:.3em .8em;align-items:baseline;text-align:left;font-size:clamp(15px,1.7vw,23px);color:#d6d5dd}#cost b{text-align:right;font:600 1.25em var(--mono);color:var(--lilac)}
+#cost{display:grid;grid-template-columns:auto auto;gap:.3em .8em;align-items:baseline;text-align:left;font-size:clamp(15px,1.7vw,23px);color:#d6d5dd}#inside p.aside{font-size:clamp(13px,1.2vw,17px);color:var(--sub)}#cost b{text-align:right;font:600 1.25em var(--mono);color:var(--lilac)}
 #stage{display:flex;flex-direction:column;flex:1;width:100%;align-items:center;justify-content:center;position:relative;cursor:pointer;min-height:0}
 h1{font-size:clamp(28px,min(5.1vw,7.2vh),74px);line-height:1.09;letter-spacing:-.043em;text-align:center;max-width:19em;margin:0;font-weight:600;text-wrap:balance}
 em{display:inline-block;color:var(--lilac);font-style:normal}
@@ -1122,11 +1122,15 @@ function speak(){
  if(!active||!voice)return
  const b=beats[current],id=serial
  const words=(b.beat.spoken||b.beat.say).split(/\s+/)
- const pos=Math.floor(elapsed/b.duration*words.length)
- const msg=new SpeechSynthesisUtterance(words.slice(pos).join(' '))
+ const left=words.slice(Math.floor(elapsed/b.duration*words.length)).join(' ')
+ if(!left)return
+ const msg=new SpeechSynthesisUtterance(left)
+ let heard=false
  utterance=msg
  msg.voice=voice;msg.lang=voice.lang;msg.rate=track.speed*pace
- msg.onend=()=>{if(id===serial){utterance=null;elapsed=Math.max(elapsed,b.duration-.2)}}
+ msg.onstart=()=>{heard=true}
+ // A browser that blocks speech ends each sentence without starting it. The captions then keep their own time.
+ msg.onend=()=>{if(id!==serial)return;utterance=null;if(heard)elapsed=Math.max(elapsed,b.duration-.2);else{sound=false;notice('The browser blocked the voice. Click to turn it on.')}}
  msg.onerror=()=>{if(id===serial){utterance=null;sound=false;notice()}}
  synth.speak(msg)
 }
@@ -1483,8 +1487,9 @@ function paintCost(box){
  const u=data.usage,list=element('div','');list.id='cost'
  box.append(element('h2','',u?spent+' to make this':'Tokens were not measured'))
  if(u){
-  for(const [n,label] of [[u.written,'written by the agent'],[u.read,'read without the cache'],[u.again,'read again from the cache, not in the total']])list.append(element('b','',figure(n,[n])),element('span','',label))
-  box.append(list,element('p','',(u.carried?'Counted when this page was first made. Edits since then are not included.':'Counted from the log of the chat until this page was made.')+' The chat’s own instructions are part of what was read. The voice and the video use no tokens.'),element('span','where',data.revision))
+  for(const [n,label] of [[u.written,'written by the agent'],[u.read,'read for this page']])list.append(element('b','',figure(n,[n])),element('span','',label))
+  box.append(list,element('p','',(u.carried?'Counted when this page was first made. Edits since then are not included.':'Counted from the log of the chat until this page was made.')+' The voice and the video use no tokens.'),
+   element('p','aside','Not in the total: the chat around this work. Its instructions, tools and earlier messages took '+short(u.chat)+' tokens to load and '+short(u.again)+' to send again from the cache. A short chat with few tools needs far less.'),element('span','where',data.revision))
  }else box.append(element('p','','CodeLM reads the logs of Claude Code and Codex. This page was made without one.'))
  box.append(chip('Back to the scene',back))
 }

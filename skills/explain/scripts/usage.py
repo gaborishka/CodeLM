@@ -1,7 +1,10 @@
 """Count the tokens an agent spent on a walkthrough, from the log its own tool keeps on this computer.
 
-Only numbers leave this file. A turn counts when it touches the folder of the story, so other work
-in the same chat stays out. Without a log the page says that the tokens were not measured.
+Only numbers leave this file. In each turn of the chat, work counts from the first to the last call
+that names the story or its folder. Of each reply only what is new counts: what the agent wrote, and
+what it read since the reply before. The chat that is sent along with every reply, and the instructions
+a helper starts with, are kept apart, because they depend on the chat and not on the page.
+Without a log the page says that the tokens were not measured.
 """
 from pathlib import Path
 import json
@@ -43,10 +46,11 @@ def claude(path):
                                     (use.get("input_tokens") or 0)+(use.get("cache_creation_input_tokens") or 0), use.get("cache_read_input_tokens") or 0)
         elif row.get("type") == "user" and not any(p.get("type") == "tool_result" for p in parts):
             text = " ".join(str(p.get("text")) for p in parts)
-            if not row.get("isMeta") and not row.get("isCompactSummary"):
+            # A finished background command reports in the same place as the user, but it continues the turn.
+            if not row.get("isMeta") and not row.get("isCompactSummary") and not text.startswith("<task-notification>"):
                 yield time, "turn", ""
             if SKILL.search(text):
-                yield time, "call", text
+                yield time, "skill", text       # The user's own words are no work on the story, even when they name its folder.
 
 
 def codex(path):
@@ -83,21 +87,25 @@ def logs(env):
     return None, []
 
 
-def turns(events, names, kinds=("call", "start")):
-    """Spans of time in which this log worked on the story.
+def turns(events, names, kinds=("call", "start"), whole=False):
+    """Spans of time in which this log worked on the story: in each turn from the first to the last call that names it.
 
-    The first span starts when the skill was read, because the code may have been written in the same turn.
+    The first span starts when the skill was read, because the code is read before the story is written.
+    The last turn is still running while the page is made, so it has no end. A helper works on one thing: its span is whole.
     """
-    spans, start, skill, named = [], "", None, 0
-    for time, kind, body in [*events, ("~", "turn", "")]:
+    spans, skill, named = [], None, []
+    for time, kind, body in events:
         if kind == "turn":
             if named:
-                spans.append((skill if skill and not spans else start, time))
-            start, skill, named = time, None, 0
-        elif kind in kinds:
+                spans.append((skill if skill and not spans else named[0], named[-1]))
+            skill, named = None, []
+        elif kind == "skill" or kind in kinds:
             skill = skill or (time if SKILL.search(body) else None)
-            named += bool(names.search(body))
-    return spans
+            if kind != "skill" and names.search(body):
+                named.append(time)
+    if named:
+        spans.append((skill if skill and not spans else named[0], "~"))
+    return [("", spans[-1][1])] if whole and spans else spans
 
 
 def called(story, root=None):
@@ -115,12 +123,23 @@ def called(story, root=None):
     return re.compile(r"(?<![\w-])(?:"+"|".join(map(re.escape, sorted(names)))+r")(?![\w-]|\.\w)")
 
 
+def steps(found):
+    """Replies of one log in order: [first time, last time, written, fresh, again]. A reply is logged in several parts that repeat its numbers."""
+    seen = {}
+    for time, kind, body in found:
+        if kind == "use":
+            name, *numbers = body
+            old = seen.get(name, [time, time, 0, 0, 0])
+            seen[name] = [old[0], time, *(max(x, y) for x, y in zip(numbers, old[2:]))]
+    return [step for step in seen.values() if step[3]+step[4]]       # An error message is logged as a reply without input.
+
+
 def spent(story, root=None, env=os.environ):
     """Tokens spent on this story so far, or None when this tool keeps no log that can be read."""
     read, files = logs(env)
-    names, seen = called(story, root), {}
+    names, total = called(story, root), None
     events = {path: sorted(read(path), key=lambda e: e[0]) for path in files}
-    busy = {path: turns(found, names) for path, found in events.items()}
+    busy = {path: turns(found, names, whole=path != files[0]) for path, found in events.items()}
     # A chat that only handed the story to a helper did not make it.
     if any(busy[path] for path in files[1:]):
         busy[files[0]] = turns(events[files[0]], names, ("call",))
@@ -128,15 +147,19 @@ def spent(story, root=None, env=os.environ):
         spans = busy[path]
         if path != files[0] and not spans and found:
             # A helper that read code for the story counts when the chat started it while working on the story.
-            spans = [(a, b) for a, b in busy[files[0]] if a <= found[0][0] < b]
-        for time, kind, body in found:
-            if kind == "use" and any(a <= time < b for a, b in spans):
-                name, *numbers = body       # One reply is logged in several parts that repeat its numbers.
-                seen[name] = [max(x, y) for x, y in zip(numbers, seen.get(name, (0, 0, 0)))]
-    if not seen:
-        return None
-    written, fresh, again = (sum(column) for column in zip(*seen.values()))
-    return dict(written=written, read=fresh, again=again)
+            spans = [(a, b) for a, b in busy[files[0]] if a <= found[0][0] <= b]
+        for a, b in spans:
+            before = None
+            for first, last, written, fresh, again in steps(found):
+                if last < a or first > b:
+                    continue
+                # The first step of a span brings the chat as it was. After that, growth is what this work read.
+                new = max(0, fresh+again-before) if before is not None else 0
+                before = fresh+again+written
+                total = total or dict(written=0, read=0, chat=0, again=0)
+                for key, n in dict(written=written, read=new, chat=max(0, fresh-new), again=again).items():
+                    total[key] += n
+    return total
 
 
 def short(n):
@@ -145,5 +168,8 @@ def short(n):
 
 
 def words(use):
-    """New tokens are the headline. Re-reading a cached chat depends on its length, not on the page."""
-    return f"{short(use['written']+use['read'])} tokens" if use else "tokens not measured"
+    """The headline is the work on this page: what the agent wrote, and what it read for the first time."""
+    if not use:
+        return "tokens not measured"
+    # Pages from before this rule also counted the chat around them.
+    return f"{short(use['written']+use['read'])} tokens" + ("" if "chat" in use else " with the chat")

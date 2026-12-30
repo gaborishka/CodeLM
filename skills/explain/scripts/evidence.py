@@ -263,7 +263,23 @@ def is_script(name):
             and os.path.isfile(name) and b"\0" not in Path(name).read_bytes())
 
 
-def capture(out, command, probe=None, repo=None):
+def checkout(repo, commit, folder):
+    """A clean copy of one commit beside the story, so that a merged change can run while the viewer's branch stays as it is."""
+    full = None if commit.startswith("-") else git(repo.root, "rev-parse", "--verify", commit+"^{commit}", check=False)
+    if not full:
+        raise ValueError(f"--commit: there is no branch or commit named {commit}")
+    full = full.strip()
+    place = folder/f"at-{full[:7]}"
+    if not place.exists():
+        # The copy borrows the objects of the repository and writes nothing into it.
+        git(repo.root, "clone", "--quiet", "--shared", "--no-checkout", str(repo.root), str(place))
+        git(place, "checkout", "--quiet", "--detach", full)
+    if (git(place, "rev-parse", "HEAD", check=False) or "").strip() != full:
+        raise ValueError(f"{place} is not a copy of {full[:7]}. Choose another work folder")
+    return Repo(place)
+
+
+def capture(out, command, probe=None, repo=None, commit=None):
     """Run a command and keep what it printed under each marker line."""
     repo = repo or Repo()
     if not command:
@@ -275,11 +291,16 @@ def capture(out, command, probe=None, repo=None):
         raise ValueError("Output folder does not exist")
     if probe is None:
         probe = next(filter(is_script, command), None)
+    home = repo
+    if commit:
+        repo = checkout(repo, commit, out.resolve().parent)
+        # The command runs inside the copy, so a script beside the story needs its full path.
+        command = [str(Path(x).resolve()) if is_script(x) and not (repo.root/x).exists() else x for x in command]
     source = Path(probe).read_text(encoding="utf8", errors="replace") if probe else None
     before, shots = repo.dirty(), images(out.resolve().parent)
     # A file instead of a pipe, so a server that the probe leaves behind cannot hold this command open.
     with tempfile.TemporaryFile() as printed:
-        code = subprocess.run(command, stdout=printed).returncode
+        code = subprocess.run(command, stdout=printed, cwd=repo.root if commit else None).returncode
         if code:
             raise ValueError(f"The command ended with exit code {code}. No capture was written")
         printed.seek(0)
@@ -290,7 +311,7 @@ def capture(out, command, probe=None, repo=None):
         name, _, body = part.partition("\n")
         if name.strip() in states:
             raise ValueError(f"The run printed the state {name.strip()!r} twice. Give each state its own name")
-        states[name.strip()] = tidy(body.rstrip(), repo)
+        states[name.strip()] = tidy(body.rstrip(), repo, home)
         if not body.strip():
             raise ValueError(f"The state {name.strip()!r} is empty")
     if not states:
@@ -299,14 +320,14 @@ def capture(out, command, probe=None, repo=None):
     if after != before:
         print("Note: files in the repository changed during the run", file=sys.stderr)
     # The versions from before the run, so that an edit made meanwhile also counts as a change.
-    record = dict(command=tidy(shlex.join(command), repo), exit=0, commit=repo.commit, dirty=before, after=after, states=states)
+    record = dict(command=tidy(shlex.join(command), repo, home), exit=0, commit=repo.commit, dirty=before, after=after, states=states)
     # A screenshot that the run itself wrote is as much a captured value as a printed line.
     made = {name: hashlib.sha256((out.resolve().parent/name).read_bytes()).hexdigest()
             for name, state in images(out.resolve().parent).items() if shots.get(name) != state}
     if made:
         record["images"] = made
     if probe:
-        record["probe"] = dict(name=Path(probe).name, text=tidy(source, repo))
+        record["probe"] = dict(name=Path(probe).name, text=tidy(source, repo, home))
         refuse_secrets(Path(probe).name, record["probe"]["text"])
     refuse_secrets("The command", record["command"])
     for name, body in states.items():
@@ -343,9 +364,10 @@ def rel(path, repo):
         return None
 
 
-def tidy(text, repo):
+def tidy(text, *repos):
     """Leave the machine's own folders out of what is shared."""
-    for folder, name in [(str(repo.root.resolve()), "."), (str(repo.root), "."), (str(Path.home().resolve()), "~"), (str(Path.home()), "~")]:
+    roots = [(folder, ".") for repo in repos for folder in (str(repo.root.resolve()), str(repo.root))]
+    for folder, name in [*roots, (str(Path.home().resolve()), "~"), (str(Path.home()), "~")]:
         if folder != "/":
             # A sibling such as /app-old keeps its name. A folder as short as /app must also start the path.
             start = r"(?<![\w.-])" if folder.count("/") == 1 else ""
@@ -364,6 +386,15 @@ def stale(record, paths, repo):
     return found
 
 
+def rerun(record, changed, repo):
+    """What to do about a stale run."""
+    names = ", ".join(changed)
+    if repo.head and record["commit"] != repo.head:
+        return (f"{names} is different in {repo.head[:7]}, which the story explains. The run used {(record['commit'] or 'no commit')[:7]}. "
+                f"Capture again with --commit {repo.head[:7]} before the --")
+    return f"{names} changed after the run was captured. Run again: {record['command']}"
+
+
 def version(record, path, repo):
     """The digest a file had when the run was recorded."""
     if path in record["dirty"]:
@@ -374,7 +405,7 @@ def version(record, path, repo):
 def touched(record, repo):
     """Every file that differs from the end of the run, quoted or not."""
     # Compared with the end, because a probe may write a log or a local database itself.
-    left = record.get("after") or record["dirty"]
+    left = record["dirty"] if record.get("after") is None else record["after"]       # An empty list also is an answer.
     start, now = blobs(record["commit"], repo), blobs(repo.commit, repo)
     if start is None or now is None:
         return []

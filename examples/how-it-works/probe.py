@@ -73,12 +73,13 @@ def log(folder, story):
     def ask(time):
         return dict(type="user", timestamp=time, message=dict(content="Go on"))
 
-    def reply(time, name, wrote, read, command):
-        use = dict(input_tokens=read, output_tokens=wrote, cache_read_input_tokens=30000)
+    def reply(time, name, wrote, new, kept, command):
+        use = dict(input_tokens=new, output_tokens=wrote, cache_read_input_tokens=kept)
         return dict(type="assistant", timestamp=time, message=dict(id=name, usage=use, content=[dict(type="tool_use", name="Bash", input=dict(command=command))]))
-    lines = [ask("09:00"), reply("09:01", "reply A", 400, 5000, "fix the build"),
-             ask("09:10"), reply("09:11", "reply B", 200, 1000, f"write {story}"),
-             reply("09:11", "reply B", 200, 1000, f"write {story}"), reply("09:12", "reply C", 300, 500, "render it")]
+    lines = [ask("09:00"), reply("09:01", "reply A", 400, 5000, 30000, "fix the build"),
+             ask("09:10"), reply("09:11", "reply B", 200, 600, 35400, f"write {story}"),
+             reply("09:11", "reply B", 200, 600, 35400, f"write {story}"),
+             reply("09:12", "reply C", 300, 1700, 36000, "render it")]            # Sent before: 36000. Written: 200. New: 1500.
     path = folder/"projects/demo/small-story-chat.jsonl"
     path.parent.mkdir(parents=True)
     path.write_text("\n".join(map(json.dumps, lines)))
@@ -87,7 +88,7 @@ def log(folder, story):
 
 
 def told(events):
-    return [f"{time} {body[0]}: {body[1]} written, {body[2]} read" for time, kind, body in events if kind == "use"]
+    return [f"{time} {body[0]}: {body[1]} written, {body[2]+body[3]} sent" for time, kind, body in events if kind == "use"]
 
 
 # Scene 1: how much code there is, and how little of it this page quotes.
@@ -153,7 +154,7 @@ with tempfile.TemporaryDirectory() as temp:
     spent = usage.spent(work/"story.json")
     show("Log", *told(events))
     show("Story turns", *(f"from {a}" for a, _ in spans), *told(e for e in events if any(a <= e[0] < b for a, b in spans)))
-    show("Add up", f"written {spent['written']}", f"read {spent['read']}", f"read again {spent['again']}")
+    show("Add up", f"written {spent['written']}", f"read {spent['read']}", f"chat around it {spent['chat']+spent['again']}")
     show("Page", f"{spent['written']} written + {spent['read']} read", usage.words(spent))
 
     # Scenes 3 and 6: what the checks refuse, and what they let through.
